@@ -128,7 +128,7 @@ def _company_counts(store: JobStore, ticker: str) -> str:
 
 def run_backend(backend: str, stop: threading.Event, meters: MeterReader, db_path: Path = JOBS_DB,
                 max_batches: int | None = None, llm: LLMProvider | None = None,
-                stop_when_blocked: bool = False) -> Counter:
+                stop_when_blocked: bool = False, finish_owned: bool = False) -> Counter:
     """The worker loop of one backend (see the module docstring). Returns a count of outcomes.
 
     Each worker opens its own job store connection (SQLite connections are not shared between
@@ -138,9 +138,11 @@ def run_backend(backend: str, stop: threading.Event, meters: MeterReader, db_pat
     blocked: its gate is closed, or a call is refused by the budget or fails on the quota.
     The user then restarts the run once the limits are restored; nothing is lost, since the
     remaining items stay pending and each company keeps its backend.
+    With `finish_owned` the backend only finishes companies it already owns, and Antigravity's
+    weekly stop is ignored (see `Router`).
     """
     store = JobStore(db_path)
-    router = Router(store, meters)
+    router = Router(store, meters, finish_owned=finish_owned)
     llm = llm or get_llm(backend)
     batcher = Batcher(store, backend)
     outcomes: Counter = Counter()
@@ -175,7 +177,7 @@ def run_backend(backend: str, stop: threading.Event, meters: MeterReader, db_pat
             break
         # Check for work before the gate: a backend with nothing left must end now, not wait
         # (e.g. until midnight) for quota it no longer needs.
-        if not store.has_work(backend):
+        if not store.has_work(backend, owned_only=finish_owned):
             no_work_left()
             break
         gate = router.gate(llm)
@@ -229,7 +231,8 @@ def run_backend(backend: str, stop: threading.Event, meters: MeterReader, db_pat
 
 
 def run(backends: list[str], db_path: Path = JOBS_DB, max_batches: int | None = None,
-        stop: threading.Event | None = None, stop_when_blocked: bool = False) -> None:
+        stop: threading.Event | None = None, stop_when_blocked: bool = False,
+        finish_owned: bool = False) -> None:
     """Run one worker thread per backend until all are done or `stop` is set.
 
     First puts this runner's backends' items that a previous crash left "running" back to
@@ -245,14 +248,16 @@ def run(backends: list[str], db_path: Path = JOBS_DB, max_batches: int | None = 
     recovered = store.recover(backends)
     progress.emit("run_started", f"backends {', '.join(backends)}; recovered {recovered} interrupted items"
                   + (f"; at most {max_batches} batches each" if max_batches else "")
-                  + ("; stops when blocked" if stop_when_blocked else ""), push=True)
+                  + ("; stops when blocked" if stop_when_blocked else "")
+                  + ("; finishes owned companies only, weekly stop lifted" if finish_owned else ""), push=True)
     stop, meters = stop or threading.Event(), MeterReader()
     finished = {b: threading.Event() for b in backends}
 
     def worker(b: str) -> None:
         """One backend's loop; always signals "finished", even if the loop fails."""
         try:
-            run_backend(b, stop, meters, db_path, max_batches, stop_when_blocked=stop_when_blocked)
+            run_backend(b, stop, meters, db_path, max_batches, stop_when_blocked=stop_when_blocked,
+                        finish_owned=finish_owned)
         except Exception:
             log.exception("%s: worker failed", b)
             progress.emit("errors", f"worker crashed: see {EXTRACTION_LOG}", push=True, backend=b)
@@ -298,10 +303,13 @@ if __name__ == "__main__":
     ap.add_argument("--max-batches", type=int, help="stop each backend after this many batches")
     ap.add_argument("--stop-when-blocked", action="store_true",
                     help="end each backend when its limits block it, instead of waiting for them to reset")
+    ap.add_argument("--finish-owned", action="store_true",
+                    help="only finish companies the backend already owns, and ignore Antigravity's weekly stop")
     a = ap.parse_args()
     EXTRACTION_LOG.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%m-%d %H:%M:%S",
                         handlers=[logging.StreamHandler(), logging.FileHandler(EXTRACTION_LOG)])
     stop_event = threading.Event()
     _stop_on_signals(stop_event)
-    run(a.backends, max_batches=a.max_batches, stop=stop_event, stop_when_blocked=a.stop_when_blocked)
+    run(a.backends, max_batches=a.max_batches, stop=stop_event, stop_when_blocked=a.stop_when_blocked,
+        finish_owned=a.finish_owned)

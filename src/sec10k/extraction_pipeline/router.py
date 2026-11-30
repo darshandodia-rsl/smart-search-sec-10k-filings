@@ -224,8 +224,13 @@ class Router:
     reading real meters or waiting for night.
     """
 
-    def __init__(self, store: JobStore | None, meters: MeterReader | None = None, clock=None):
+    def __init__(self, store: JobStore | None, meters: MeterReader | None = None, clock=None,
+                 finish_owned: bool = False):
         """Create a router over the job store, with a meter reader and a clock (IST now by default).
+
+        `finish_owned` is the user's explicit override for finishing started companies: the
+        Antigravity weekly stop is ignored (its 5-hour pause still applies) and no new company
+        is claimed, so the override can only spend quota on companies the backend already owns.
 
         `store` may be None when only gates are needed (the `status` command), so checking the
         gates never creates the job store file.
@@ -233,6 +238,7 @@ class Router:
         self.store = store
         self.meters = meters or MeterReader()
         self.clock = clock or (lambda: datetime.now(IST))
+        self.finish_owned = finish_owned
 
     def gate(self, llm) -> Gate:
         """Decide whether backend `llm` (an LLMProvider) may make its next call now.
@@ -258,8 +264,8 @@ class Router:
         return Gate(False, f"no rules for backend {llm.backend!r}", MAX_WAIT)
 
     def _gate_antigravity(self, m: Meters, now: datetime) -> Gate:
-        """Antigravity: stop at weekly >= AGY_WEEK_MAX, pause at 5-hour >= AGY_SESSION_MAX."""
-        if m.week_used >= AGY_WEEK_MAX:
+        """Antigravity: stop at weekly >= AGY_WEEK_MAX (unless `finish_owned`), pause at 5-hour >= AGY_SESSION_MAX."""
+        if m.week_used >= AGY_WEEK_MAX and not self.finish_owned:
             return Gate(False, f"weekly {m.week_used:.0f}% >= {AGY_WEEK_MAX}%", _wait_until(m.week_resets, now))
         if m.session_used >= AGY_SESSION_MAX:
             return Gate(False, f"5-hour {m.session_used:.0f}% >= {AGY_SESSION_MAX}%", _wait_until(m.session_resets, now))
@@ -286,7 +292,7 @@ class Router:
 
     def next_company(self, backend: str) -> str | None:
         """The company this backend should work on next (the taxi rank), or None if there is no work."""
-        return self.store.company_for(backend)
+        return self.store.company_for(backend, owned_only=self.finish_owned)
 
 
 if __name__ == "__main__":

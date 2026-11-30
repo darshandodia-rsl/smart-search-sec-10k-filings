@@ -218,19 +218,23 @@ class JobStore:
                 f" WHERE status = 'running' AND backend IN ({marks})", (MAX_ATTEMPTS, _now(), *backends))
         return cur.rowcount
 
-    def has_work(self, backend: str) -> bool:
+    def has_work(self, backend: str, owned_only: bool = False) -> bool:
         """True if `backend` could still do something: a company it owns, or an unclaimed one, has ready items.
 
+        With `owned_only`, unclaimed companies do not count: only companies the backend already owns.
         Only looks, never claims. The worker asks this before waiting on a closed gate, so a
         backend with nothing left ends at once instead of waiting (e.g. until midnight) for
         quota it no longer needs, and no company is claimed by a backend that cannot run now.
         """
         has_ready = f"EXISTS (SELECT 1 FROM items i WHERE i.ticker = c.ticker AND {_READY})"
-        return self.db.execute(f"SELECT 1 FROM companies c WHERE (backend = ? OR backend IS NULL) AND {has_ready}"
+        owner = "backend = ?" if owned_only else "(backend = ? OR backend IS NULL)"
+        return self.db.execute(f"SELECT 1 FROM companies c WHERE {owner} AND {has_ready}"
                                " LIMIT 1", (backend, MAX_ATTEMPTS)).fetchone() is not None
 
-    def company_for(self, backend: str) -> str | None:
+    def company_for(self, backend: str, owned_only: bool = False) -> str | None:
         """Return the company `backend` should work on, claiming a new one if needed (the taxi rank).
+
+        With `owned_only`, nothing new is claimed: the backend only finishes companies it already owns.
 
         First, a company the backend already owns that still has ready items (oldest claim
         first). Otherwise the highest-priority unclaimed company with ready items is claimed
@@ -241,8 +245,8 @@ class JobStore:
         has_ready = f"EXISTS (SELECT 1 FROM items i WHERE i.ticker = c.ticker AND {_READY})"
         row = self.db.execute(f"SELECT ticker FROM companies c WHERE backend = ? AND {has_ready}"
                               " ORDER BY seq LIMIT 1", (backend, MAX_ATTEMPTS)).fetchone()
-        if row:
-            return row[0]
+        if row or owned_only:
+            return row[0] if row else None
         with self.db:
             row = self.db.execute(
                 "UPDATE companies SET backend = ?, assigned_at = ? WHERE ticker = ("
