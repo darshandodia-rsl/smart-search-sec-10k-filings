@@ -10,6 +10,31 @@ sources it was given, the token cost, and a hand check of the answer against its
 | Q1 | Who does Microsoft consider its main competitors? | single company, relationship |
 | Q2 | Which companies depend on a small number of semiconductor suppliers? | cross-company, specific fact |
 | Q3 | How do companies describe cybersecurity breach risks? | cross-company, theme |
+| Q4 | Which companies name CrowdStrike as a competitor? | relationship (reverse direction) |
+| Q5 | Which companies compete with Microsoft but also partner with it, use it as a supplier, or build on its platform? | multi-hop |
+| Q6 | What China-related risks do Palo Alto Networks' competitors mention? | multi-hop (2 hops) |
+| Q7 | Which risks are shared by the most companies? | cross-company aggregate |
+| Q8 | Which companies host their platform on Amazon Web Services? | cross-company aggregate |
+| Q9 | How did Palo Alto Networks' named competitors change from 2015 to 2024? | change over time |
+| Q10 | When did companies start describing AI as a risk, and how widespread is it by 2024? | change over time, cross-company |
+
+Q4–Q10 each need something plain vector search cannot do well: gather or count across many
+filings (Q4, Q7, Q8, Q10), follow two links in a row (Q5, Q6), or line up one fact across
+years (Q9).
+
+### Expected answers (what the graph holds)
+Checked with Cypher on 2026-11-30, graph of **62 companies** (45,727 fact edges, after entity
+resolution and clustering). Counts grow as more companies are loaded; re-check before a run.
+
+| # | Graph answer |
+|---|---|
+| Q4 | 9 companies: ESTC, FTNT, GEN, MSFT, PANW, QLYS, RPD, S, TENB |
+| Q5 | 23 companies, e.g. MDB (supplier + partner + integrates), NOW, PANW, ZM (supplier + integrates), ADBE, OKTA (partner + integrates) |
+| Q6 | Companies PANW names, with a risk tied to China **in the same filing**: FTNT 4 risks (e.g. China–Taiwan tensions affecting Taiwan manufacturing), MSFT 1 (competition-law scrutiny). Corrected 2026-12-03: the first count (also GEN 2, GOOGL 1) joined a competitor's risk to another company's "concerns China" statement, since Risk nodes with the same wording are shared. Companies that name PANW add NET (32 China risks) and DT (1) |
+| Q7 | Risk clusters: international operations and expansion (46 companies), failure to protect IP (45), currency exchange rates (41), third-party IP infringement claims (38), history of losses (35) |
+| Q8 | 28 companies name Amazon Web Services as a supplier |
+| Q9 | 2015: Check Point, Cisco, FireEye, Fortinet, Gen Digital (Symantec), HP, IBM, Intel, Juniper. 2024: Check Point, Cisco, CrowdStrike, Fortinet, Google, Microsoft, Wiz, Zscaler. Zscaler + CrowdStrike from 2020, Microsoft from 2023, Wiz + Google in 2024 |
+| Q10 | Companies with an AI-related risk: 2 (2018), 4 (2019), 7 (2020), 9 (2021), 10 (2022), 42 (2023), 53 (2024) |
 
 ---
 

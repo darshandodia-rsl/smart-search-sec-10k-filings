@@ -83,9 +83,11 @@ smart-search-sec-10k-filings/      ← project root (run commands from here)
 │   ├── llm/                       ← LLM backends
 │   ├── embeddings.py              ← the one embedding model (chunker tokenizer must match it)
 │   ├── ingest/                    ← pipeline: loader, headings, chunker, embed
-│   ├── graph/                     ← Neo4j store + graph writers (retrieval/, api/ later)
+│   ├── graph/                     ← Neo4j store, schema, graph writers, entity-name vectors (api/ later)
 │   ├── extract/                   ← extraction tiers: alias/pattern matching, local NLP, LLM
 │   ├── extraction_pipeline/       ← runs LLM extraction at scale: planner, job store, batcher, router, worker
+│   ├── resolve/                   ← entity resolution: entity map, LLM pair judge, risk/theme clusters
+│   ├── retrieval/                 ← query plan, vector + graph search, text-to-Cypher, hybrid answerer
 │   └── analysis/                  ← one-off studies; may import the pipeline, never the reverse
 ├── corpus/                        ← scripts + frozen snapshot to rebuild the corpus (in git)
 └── data/                          ← git-ignored

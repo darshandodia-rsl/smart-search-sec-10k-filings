@@ -1,3 +1,8 @@
 name_a,name_b,decision,note
 Microsoft 365 Commercial,Microsoft Office 365 Commercial,SAME,renamed product (Office 365 Commercial became Microsoft 365 Commercial); LLM said DIFFERENT
 Black Duck Software,Black Duck,SAME,the company and its product brand share the name; LLM said SUBSIDIARY_OF
+AWS,Amazon Web Services,SAME,abbreviation of the same company (names too different for candidate pairs)
+NetSuite ERP,Oracle NetSuite,PRODUCT_OF,NetSuite ERP is the product of the company NetSuite (owned by Oracle); LLM said SAME
+Alibaba Cloud,Alibaba,SUBSIDIARY_OF,Alibaba's cloud business unit that owns its own products (like AWS / Amazon); LLM said DIFFERENT
+Alibaba Cloud Services,Alibaba,SUBSIDIARY_OF,another name for Alibaba Cloud; LLM said PRODUCT_OF
+Deloitte & Touche,Deloitte Consulting,SAME,member firms of one Deloitte network kept as one entity; LLM said DIFFERENT

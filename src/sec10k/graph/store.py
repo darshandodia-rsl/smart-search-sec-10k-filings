@@ -13,8 +13,11 @@ from llama_index.graph_stores.neo4j import Neo4jPropertyGraphStore
 from sec10k.config import NEO4J_PASSWORD, NEO4J_URI, NEO4J_USER
 
 
-def get_graph_store(refresh_schema: bool = False) -> Neo4jPropertyGraphStore:
+def get_graph_store(refresh_schema: bool = False, timeout: float | None = None) -> Neo4jPropertyGraphStore:
     """Connect to Neo4j and return the graph store.
+
+    `timeout` (seconds) stops any single query that runs longer. Retrieval sets it for
+    queries written by a model, so a badly written query cannot keep the database busy.
 
     On first use it creates a uniqueness rule on `__Node__.id`. That rule is what lets us
     write nodes with MERGE-by-id: re-running a writer updates nodes instead of duplicating
@@ -26,5 +29,5 @@ def get_graph_store(refresh_schema: bool = False) -> Neo4jPropertyGraphStore:
     """
     return Neo4jPropertyGraphStore(
         username=NEO4J_USER, password=NEO4J_PASSWORD, url=NEO4J_URI,
-        refresh_schema=refresh_schema,
+        refresh_schema=refresh_schema, timeout=timeout,
     )

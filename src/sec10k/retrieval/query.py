@@ -1,0 +1,635 @@
+"""Query understanding: turns a question into a checked query plan that retrieval can act on.
+
+What it does: takes the structured reading of a question (entities, pattern steps, years,
+sections, question type, topic) and makes it safe to use:
+  - links every entity name to a real graph node (`Linker`), using the same name rules as
+    entity resolution, so "Palo Alto Networks", "PANW" and "Palo Alto Networks Inc" all reach
+    the node the facts hang on;
+  - checks every pattern step `(subject, relation, object)` against the graph schema
+    (`VALIDATION_SCHEMA`) and drops what the graph cannot hold;
+  - checks years, sections and the question type.
+The result is a `QueryPlan`.
+
+Why it is needed: retrieval (filtered vector search, Cypher templates) needs exact node ids,
+fiscal years and relation names. Questions use loose wording. This module is the bridge, and
+it is the one place that decides which graph nodes a question is about. Nothing here lets
+a model choose node ids: names are always looked up in our own tables and index.
+
+Pattern steps: a small graph pattern, one triple per step, with "?x"-style variables for the
+unknowns. "Which companies name CrowdStrike as a competitor?" is
+    [("?x", COMPETES_WITH, "CrowdStrike")]
+The filer is always the subject of a company fact, so the direction is part of the step.
+A step may allow several relations ("partner, supplier or platform").
+
+Run from the project root:
+    .venv/bin/python -m sec10k.retrieval.query --link "Palo Alto" [--type Company]
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+from dataclasses import dataclass, field
+from functools import cached_property
+
+import csv
+
+from sec10k.config import GEOGRAPHY_ALIASES
+from sec10k.graph.entity_embed import nearest
+from sec10k.graph.facts import entity_id, geography_name, load_entity_map
+from sec10k.graph.schema import ENTITY_TYPES, RELATION_TYPES, VALIDATION_SCHEMA
+from sec10k.graph.store import get_graph_store
+from sec10k.resolve.keys import corpus_product_id, rule_key
+from sec10k.resolve.names import alias_keys
+
+FIRST_YEAR, LAST_YEAR = 2015, 2024            # fiscal years in the corpus
+SECTIONS = ("item_1", "item_1A", "item_7", "item_7A")
+QTYPES = ("relationship", "multi_hop", "cross_company", "change_over_time", "descriptive")
+
+# Types linked to graph nodes. Risk and Theme names are topics: retrieval matches them to
+# risk/theme clusters by meaning instead of linking one node.
+LINKED_TYPES = ("Company", "Product", "Segment", "Geography")
+TOPIC_TYPES = ("Risk", "Theme")
+
+# Vector fallback: accept the nearest entity name only if it is close enough AND clearly
+# ahead of the next candidate (plain cosine similarity). bge gives even unrelated short names
+# ~0.6, so the lead over the runner-up separates right from wrong matches better than the
+# score alone.
+VECTOR_MIN_SCORE = 0.70
+VECTOR_MIN_LEAD = 0.10
+
+
+# --------------------------------------------------------------------------------------
+# Plan data
+# --------------------------------------------------------------------------------------
+@dataclass
+class LinkedEntity:
+    """One name from the question and the graph node it was linked to (if any).
+
+    `method` says how it was found: ticker, alias, entity_map, geography, vector, topic
+    (a Risk/Theme kept as text) or none. `candidates` lists near misses when a vector
+    lookup was too unsure to accept, so a person can see what almost matched.
+    """
+    text: str
+    type: str | None
+    id: str | None = None
+    name: str | None = None
+    label: str | None = None
+    ticker: str | None = None
+    method: str = "none"
+    score: float | None = None
+    candidates: list[str] = field(default_factory=list)
+
+    @property
+    def linked(self) -> bool:
+        """True if the name points at a graph node."""
+        return self.id is not None
+
+
+@dataclass
+class Step:
+    """One triple of the question's graph pattern.
+
+    `subject` / `object` are a variable ("?x") or the text of an entity in the plan.
+    `relations`: the relation names the step allows (one or more, all valid in the schema).
+    """
+    subject: str
+    relations: list[str]
+    object: str
+
+    def is_var(self, term: str) -> bool:
+        """True if `term` is a variable such as "?x"."""
+        return term.startswith("?")
+
+
+@dataclass
+class QueryPlan:
+    """Everything retrieval needs to know about a question, checked against the graph.
+
+    `entities`: linked names; `steps`: the graph pattern; `var_types`: the node type each
+    variable can have; `year_from` / `year_to`: fiscal-year range (None = all years);
+    `compare_years`: the question asks how something changed; `sections`: 10-K items to
+    search (empty = all); `qtype`: one of QTYPES, worked out from the steps (`derive_qtype`);
+    `rank_by`: a variable whose values are counted by number of companies and ranked ("which
+    risks are shared by the most companies"), or None; `unexpressed`: a condition of the
+    question the steps cannot express ("in every year 2020-2024"), as the LLM wrote it, or None;
+    `topic`: what the question is about in words, for vector search; `warnings`: everything that was dropped or left unlinked.
+    """
+    question: str
+    entities: list[LinkedEntity]
+    steps: list[Step]
+    var_types: dict[str, list[str]]
+    year_from: int | None
+    year_to: int | None
+    compare_years: bool
+    sections: list[str]
+    qtype: str
+    topic: str
+    warnings: list[str]
+    rank_by: str | None = None
+    unexpressed: str | None = None
+
+    def entity(self, text: str) -> LinkedEntity | None:
+        """The linked entity whose question text is `text`, or None."""
+        return next((e for e in self.entities if e.text == text), None)
+
+    @property
+    def tickers(self) -> list[str]:
+        """Tickers of all corpus companies named in the question, on either side of a step."""
+        return [e.ticker for e in self.entities if e.ticker and e.label == "Company"]
+
+    @property
+    def filer_tickers(self) -> list[str]:
+        """Corpus companies whose own filings hold the answer: the ones to filter search by.
+
+        A company is a filer when it is the subject of a step, since facts are written from
+        the filer's point of view. In "Which companies name CrowdStrike as a competitor?"
+        CrowdStrike is the object, so its filings are not where the answer is and the list
+        is empty. With no steps, every named corpus company counts.
+        """
+        if not self.steps:
+            return self.tickers
+        subjects = {s.subject for s in self.steps}
+        return [e.ticker for e in self.entities if e.ticker and e.label == "Company" and e.text in subjects]
+
+
+# --------------------------------------------------------------------------------------
+# Linking names to graph nodes
+# --------------------------------------------------------------------------------------
+class Linker:
+    """Finds the graph node for a name, trying exact tables first and the vector index last.
+
+    Order for companies and products: ticker in capitals ("PANW") -> corpus-company alias
+    table -> entity map (the output of entity resolution) -> nearest entity name in the
+    `entity` vector index. Places go through the geography aliases first. Each table is
+    loaded once per Linker.
+    """
+
+    @cached_property
+    def corpus_nodes(self) -> dict[str, tuple[str, str]]:
+        """Ticker -> (node id, name) of every corpus company's structural node in Neo4j."""
+        rows = get_graph_store().structured_query(
+            "MATCH (c:Company) WHERE c.ticker IS NOT NULL RETURN c.ticker AS t, c.id AS id, c.name AS name")
+        return {r["t"]: (r["id"], r["name"]) for r in rows}
+
+    @cached_property
+    def aliases(self) -> dict[str, str]:
+        """Rule key of each corpus-company alias -> ticker ("palo alto networks" -> "PANW")."""
+        return alias_keys()
+
+    @cached_property
+    def entity_map(self) -> dict[str, tuple[str, str, str, str, str]]:
+        """Spelling key -> (entity id, canonical name, type, ticker, map key), from entity resolution."""
+        return load_entity_map()
+
+    def _corpus(self, e: LinkedEntity, ticker: str, method: str) -> LinkedEntity:
+        """Fill `e` with the structural node of the corpus company `ticker`."""
+        e.id, e.name = self.corpus_nodes[ticker]
+        e.label, e.ticker, e.method = "Company", ticker, method
+        return e
+
+    def link(self, text: str, type_: str | None = None) -> LinkedEntity:
+        """Link one name from a question to a graph node; return it unlinked if nothing fits.
+
+        `type_` is the entity type the question suggests (Company, Product, Geography, ...).
+        Risk and Theme names are returned as topics, never linked to one node.
+        """
+        e = LinkedEntity(text, type_)
+        if type_ in TOPIC_TYPES:
+            e.method = "topic"
+            return e
+        key = rule_key(text)
+        if type_ == "Geography":
+            gid = entity_id("Geography", geography_name(text), "")
+            if self._exists(gid):
+                e.id, e.name, e.label, e.method = gid, geography_name(text), "Geography", "geography"
+                return e
+            return self._vector(e)
+        if text.strip() in self.corpus_nodes:                      # a ticker written in capitals
+            return self._corpus(e, text.strip(), "ticker")
+        if key in self.aliases and self.aliases[key] in self.corpus_nodes:
+            ticker = self.aliases[key]
+            if type_ != "Product":
+                return self._corpus(e, ticker, "alias")
+        hit = self.entity_map.get(key)
+        if hit:
+            eid, name, label, ticker, map_key = hit
+            if ticker and type_ == "Product":                      # e.g. the app "Facebook" of Meta
+                eid, label, ticker = corpus_product_id(map_key), "Product", None
+            elif ticker and ticker in self.corpus_nodes:
+                return self._corpus(e, ticker, "entity_map")
+            if self._exists(eid):
+                e.id, e.name, e.label, e.ticker, e.method = eid, name, label, ticker or None, "entity_map"
+                return e
+        return self._vector(e)
+
+    def _vector(self, e: LinkedEntity) -> LinkedEntity:
+        """Fallback: the nearest entity name by meaning, accepted only if clearly the best.
+
+        Accepted when the best score is at least VECTOR_MIN_SCORE and leads the runner-up by
+        VECTOR_MIN_LEAD; otherwise the top names are kept in `candidates` and `e` stays unlinked.
+        """
+        label = e.type if e.type in LINKED_TYPES else None
+        hits = nearest(e.text, k=3, label=label)
+        if not hits:
+            return e
+        best = hits[0]
+        lead = best["score"] - (hits[1]["score"] if len(hits) > 1 else 0.0)
+        if best["score"] >= VECTOR_MIN_SCORE and lead >= VECTOR_MIN_LEAD:
+            e.id, e.name, e.label, e.method, e.score = best["id"], best["name"], best["label"], "vector", best["score"]
+            ticker = next((t for t, (nid, _) in self.corpus_nodes.items() if nid == best["id"]), None)
+            e.ticker = ticker
+        else:
+            e.candidates = [f"{h['name']} ({h['score']:.3f})" for h in hits]
+        return e
+
+    @cached_property
+    def _place_pattern(self) -> re.Pattern | None:
+        """A regex finding place names the graph knows: Geography node names and their aliases.
+
+        Whole words only and case as written ("China", "EU"), so "US" never matches "us".
+        Longest names are tried first, so "Greater China" wins over "China".
+        """
+        names = {r["name"] for r in get_graph_store().structured_query(
+            "MATCH (g:Geography) RETURN g.name AS name")}
+        with GEOGRAPHY_ALIASES.open() as f:
+            names |= {r["name"] for r in csv.DictReader(f)}
+        names = sorted((n for n in names if n and len(n) >= 2), key=len, reverse=True)
+        if not names:
+            return None
+        return re.compile(r"(?<![\w])(" + "|".join(re.escape(n) for n in names) + r")(?![\w])")
+
+    def places_in(self, text: str) -> list[str]:
+        """Place names (as written) that occur inside `text`, e.g. "China" in "China-related risks"."""
+        pat = self._place_pattern
+        return list(dict.fromkeys(m.group(1) for m in pat.finditer(text))) if pat else []
+
+    def _exists(self, node_id: str) -> bool:
+        """True if a node with this id is in the graph (a name may be mapped but not loaded)."""
+        return bool(get_graph_store().structured_query(
+            "MATCH (n:__Node__ {id: $id}) RETURN 1 LIMIT 1", param_map={"id": node_id}))
+
+
+# --------------------------------------------------------------------------------------
+# Checking the structured reading
+# --------------------------------------------------------------------------------------
+def _allowed(subj_types: set[str], rel: str, obj_types: set[str]) -> list[tuple[str, str, str]]:
+    """Schema triples for `rel` whose subject and object types are among the given ones."""
+    return [t for t in VALIDATION_SCHEMA if t[1] == rel and t[0] in subj_types and t[2] in obj_types]
+
+
+def check_steps(raw_steps: list[dict], entities: list[LinkedEntity],
+                warnings: list[str]) -> tuple[list[Step], dict[str, list[str]]]:
+    """Keep only pattern steps the graph can hold; work out the possible type of each variable.
+
+    A relation stays in a step only if some schema triple fits the step's ends (a linked
+    entity has its node type; a variable may be any type it can still have). Variables used
+    in several steps keep only the types that fit all of them. A step with no relation left
+    is dropped. Every drop is recorded in `warnings`.
+    """
+    all_types = set(ENTITY_TYPES)
+    by_text = {e.text: e for e in entities}
+    var_types: dict[str, set[str]] = {}
+
+    def types_of(term: str) -> set[str]:
+        """The node types a step end can have: a variable's remaining types, a linked node's type,
+        either topic type for a risk or theme (both are matched by meaning), else any type."""
+        if term.startswith("?"):
+            return var_types.setdefault(term, set(all_types))
+        e = by_text.get(term)
+        if e and e.label:
+            return {e.label}
+        if e and e.method == "topic":
+            return set(TOPIC_TYPES)
+        if e and e.type in all_types:
+            return {e.type}
+        return set(all_types)
+
+    steps = []
+    for s in raw_steps:
+        subj, obj = str(s.get("subject", "")).strip(), str(s.get("object", "")).strip()
+        rels = s.get("relation") or []
+        rels = [rels] if isinstance(rels, str) else list(rels)
+        unknown = [r for r in rels if r not in RELATION_TYPES]
+        if unknown:
+            warnings.append(f"step {subj} -{unknown}-> {obj}: relation not in schema, dropped")
+        kept, subj_fit, obj_fit = [], set(), set()
+        for r in (r for r in rels if r in RELATION_TYPES):
+            fits = _allowed(types_of(subj), r, types_of(obj))
+            if fits:
+                kept.append(r)
+                subj_fit |= {t[0] for t in fits}
+                obj_fit |= {t[2] for t in fits}
+            else:
+                warnings.append(f"step {subj} -{r}-> {obj}: types do not fit the schema, dropped")
+        if not kept:
+            continue
+        for term, fit in ((subj, subj_fit), (obj, obj_fit)):
+            if term.startswith("?"):
+                var_types[term] &= fit
+        steps.append(Step(subj, kept, obj))
+    used = {t for s in steps for t in (s.subject, s.object) if t.startswith("?")}
+    return steps, {v: sorted(t) for v, t in var_types.items() if v in used}
+
+
+def derive_qtype(steps: list[Step], compare_years: bool) -> str:
+    """The question type, worked out from the plan's structure (rules checked in order).
+
+    no steps -> descriptive; compare_years -> change_over_time; two or more steps ->
+    multi_hop; one step with a named subject -> relationship ("Microsoft's competitors");
+    one step with a variable subject -> cross_company ("which companies name CrowdStrike").
+    Retrieval picks its path by this type, so it must always agree with the steps.
+    """
+    if not steps:
+        return "descriptive"
+    if compare_years:
+        return "change_over_time"
+    if len(steps) > 1:
+        return "multi_hop"
+    return "cross_company" if steps[0].is_var(steps[0].subject) else "relationship"
+
+
+# Words that exclude something ("outside the U.S.", "except Microsoft"). Pattern steps can
+# only say what must be there, so a question with one of these gets a warning.
+_NEGATION = re.compile(r"\b(outside|except|excluding|other than|not|never|without|non-)", re.I)
+
+
+def split_places(raw_steps: list[dict], entities: list[LinkedEntity], linker: Linker,
+                 warnings: list[str]) -> list[dict]:
+    """Turn a risk topic that names a place into risks linked to that place.
+
+    "China-related risks" as one topic would only match risks whose names mention China.
+    The graph says more: a risk CONCERNS a Geography. So in a FACES_RISK step, a risk topic
+    whose text contains a place the graph knows becomes a variable, plus one step
+    `(?variable, CONCERNS, place)` per place. The model reading the question is asked to do
+    this itself, but does not do it reliably, so it is enforced here.
+    """
+    by_text = {e.text: e for e in entities}
+    out = []
+    for i, s in enumerate(raw_steps):
+        s = dict(s)
+        rels = s.get("relation") or []
+        rels = [rels] if isinstance(rels, str) else list(rels)
+        term = str(s.get("object", "")).strip()
+        e = by_text.get(term)
+        places = linker.places_in(term) if (e and e.method == "topic" and "FACES_RISK" in rels) else []
+        out.append(s)
+        if not places:
+            continue
+        var = f"?risk_place{i}"
+        s["object"] = var
+        for place in places:
+            if place not in by_text:
+                by_text[place] = linker.link(place, "Geography")
+                entities.append(by_text[place])
+            out.append({"subject": var, "relation": "CONCERNS", "object": place})
+        warnings.append(f"topic '{term}' names {', '.join(places)}: matched as risks that CONCERN "
+                        f"{', '.join(places)}")
+    return out
+
+
+def _year(value) -> int | None:
+    """A fiscal year from the model's output as an int, or None if it is not a year."""
+    try:
+        y = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return y if 1990 <= y <= 2100 else None
+
+
+def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryPlan:
+    """Turn the structured reading of a question (`raw`, a dict) into a checked QueryPlan.
+
+    `raw` has the keys entities, steps, years {from, to}, compare_years, sections, rank_by and topic
+    (the JSON the query-understanding LLM returns). Missing keys mean "not stated". The
+    question type is worked out here from the checked steps, not taken from the LLM.
+    """
+    linker = linker or Linker()
+    warnings: list[str] = []
+
+    entities = []
+    for item in raw.get("entities") or []:
+        text = str(item.get("text", "")).strip()
+        if not text:
+            continue
+        type_ = item.get("type") if item.get("type") in ENTITY_TYPES else None
+        e = linker.link(text, type_)
+        if not e.linked and e.method != "topic":
+            note = f"; closest: {', '.join(e.candidates)}" if e.candidates else ""
+            warnings.append(f"'{text}' not linked to a graph node{note}")
+        entities.append(e)
+    # Names used in steps but not listed as entities are linked too.
+    for s in raw.get("steps") or []:
+        for term in (s.get("subject"), s.get("object")):
+            term = str(term or "").strip()
+            if term and not term.startswith("?") and term not in {e.text for e in entities}:
+                entities.append(linker.link(term))
+
+    raw_steps = split_places(raw.get("steps") or [], entities, linker, warnings)
+    steps, var_types = check_steps(raw_steps, entities, warnings)
+
+    years = raw.get("years") or {}
+    y_from, y_to = _year(years.get("from")), _year(years.get("to"))
+    if y_from and y_to and y_from > y_to:
+        y_from, y_to = y_to, y_from
+    for name, y in (("from", y_from), ("to", y_to)):
+        if y and not FIRST_YEAR <= y <= LAST_YEAR:
+            warnings.append(f"year {name} {y} is outside {FIRST_YEAR}-{LAST_YEAR}, clipped")
+    if y_from:
+        y_from = min(max(y_from, FIRST_YEAR), LAST_YEAR)
+    if y_to:
+        y_to = min(max(y_to, FIRST_YEAR), LAST_YEAR)
+
+    sections = [s for s in raw.get("sections") or [] if s in SECTIONS]
+    if len(sections) < len(raw.get("sections") or []):
+        warnings.append(f"unknown sections dropped: {[s for s in raw['sections'] if s not in SECTIONS]}")
+
+    compare = bool(raw.get("compare_years"))
+    qtype = derive_qtype(steps, compare)
+    neg = _NEGATION.search(question)
+    if neg:
+        warnings.append(f"the question excludes something ('{neg.group(0)}'); the plan cannot "
+                        "express exclusions, so results ignore that part")
+
+    rank_by = raw.get("rank_by") or None
+    if rank_by and rank_by not in var_types:
+        warnings.append(f"rank_by {rank_by!r} is not a variable of the steps, ignored")
+        rank_by = None
+
+    unexpressed = str(raw.get("unexpressed") or "").strip() or None
+    if unexpressed:
+        warnings.append(f"the plan cannot express: {unexpressed}")
+
+    return QueryPlan(question, entities, steps, var_types, y_from, y_to,
+                     compare, sections, qtype,
+                     str(raw.get("topic") or "").strip(), warnings, rank_by, unexpressed)
+
+
+# --------------------------------------------------------------------------------------
+# Reading the question with an LLM
+# --------------------------------------------------------------------------------------
+QUERY_PROMPT_VERSION = 6   # change when the prompt changes, so the record shows which one ran
+MAX_PARSE_TOKENS = 1000    # answer limit; for gpt-oss this includes its thinking tokens
+
+EXAMPLES = """Example 1
+Question: Which companies rely on Google Cloud to host their platforms?
+{"entities": [{"text": "Google Cloud", "type": "Company"}],
+ "steps": [{"subject": "?x", "relation": "HAS_SUPPLIER", "object": "Google Cloud"}],
+ "years": {"from": null, "to": null}, "compare_years": false, "sections": [],
+ "rank_by": null, "unexpressed": null, "topic": "hosting on Google Cloud"}
+
+Example 2
+Question: How did Okta's focus on artificial intelligence change between 2019 and 2024?
+{"entities": [{"text": "Okta", "type": "Company"}, {"text": "artificial intelligence", "type": "Theme"}],
+ "steps": [{"subject": "Okta", "relation": "FOCUSES_ON", "object": "artificial intelligence"}],
+ "years": {"from": 2019, "to": 2024}, "compare_years": true, "sections": [],
+ "rank_by": null, "unexpressed": null, "topic": "focus on artificial intelligence"}
+
+Example 3
+Question: What does Datadog say about its liquidity in the MD&A of its 2023 10-K?
+{"entities": [{"text": "Datadog", "type": "Company"}],
+ "steps": [],
+ "years": {"from": 2023, "to": 2023}, "compare_years": false, "sections": ["item_7"],
+ "rank_by": null, "unexpressed": null, "topic": "liquidity"}"""
+
+
+def system_prompt() -> str:
+    """The instructions for the query-understanding LLM, built from the graph schema.
+
+    Entity types and relation descriptions come straight from `graph/schema.py`, so the
+    prompt always offers exactly the relations the graph holds.
+    """
+    types = "\n".join(f"- {t}: {d}" for t, d in ENTITY_TYPES.items())
+    rels = "\n".join(f"- {r}: {d}" for r, d in RELATION_TYPES.items())
+    return f"""You turn a question about US tech companies' SEC 10-K filings (fiscal years \
+{FIRST_YEAR}-{LAST_YEAR}) into JSON that a search system uses to query a knowledge graph.
+Do not answer the question. Only describe what it asks.
+
+Entity types:
+{types}
+
+Relations (the subject is always the filing company's side: a 10-K is written from the filer's
+point of view, e.g. "we compete with Google" is Filer COMPETES_WITH Google):
+{rels}
+
+Return a JSON object with these keys:
+- "entities": every company, product, segment, place, risk or theme the question names, as
+  {{"text": <name exactly as written in the question>, "type": <entity type>}}. Only names in the
+  question; never add names from your own knowledge.
+- "steps": the graph pattern the answer follows, as triples {{"subject", "relation", "object"}}.
+  Subject and object are an entity "text" from "entities" or a variable such as "?x" for the
+  unknown things the question asks about. Use the same variable for the same unknown across
+  steps. "relation" is one relation name, or a list of names when the question allows several.
+  Direction matters: "X's competitors" is X COMPETES_WITH ?x; "companies that name X as a
+  competitor" is ?x COMPETES_WITH X. When the question names a risk or theme, use its text
+  as that step's object instead of a variable ("companies that see AI as a risk" is
+  ?x FACES_RISK AI). A country or region named in the question is always its own Geography
+  entity, even inside a phrase like "China-related risks": link a risk to it with CONCERNS and
+  a company with OPERATES_IN or LOCATED_IN. Use [] when no relation fits (a question about how something is described
+  or explained).
+- "years": {{"from": <fiscal year or null>, "to": <fiscal year or null>}}. One year: from = to.
+  "since 2020": from 2020, to null. No year mentioned: both null.
+- "compare_years": true if the question asks how something changed, a trend, or when something
+  started; otherwise false. A year range alone ("since 2020", "from 2018 to 2020") is not a
+  comparison.
+- "sections": only if the question itself names a part of the 10-K: "item_1" (Business),
+  "item_1A" (Risk Factors), "item_7" (MD&A), "item_7A" (market risk). Never infer a section
+  from the topic: a question about risks does not name Risk Factors. Otherwise [].
+- "rank_by": if the question asks what is most common, shared by the most companies, the top
+  items, or how many companies have something, the variable whose values should be counted and
+  ranked by number of companies (e.g. "?risk" for "which risks are shared by the most
+  companies"). Otherwise null.
+- "unexpressed": any condition of the question that the steps, years and rank_by above cannot
+  express, in a few words, e.g. "in every year from 2020 to 2024", "more than 5 acquisitions",
+  "not named back", "outside the U.S.". Year limits ("by 2024", "since 2020", "in 2023") always
+  go in "years" and are never unexpressed. Otherwise null.
+- "topic": a short phrase of what the question is about, in plain words.
+
+Answer with the JSON object only, no other text.
+
+{EXAMPLES}"""
+
+
+@dataclass
+class Parsed:
+    """The LLM's reading of a question plus the call details (tokens, cache hit)."""
+    raw: dict | None
+    input_tokens: int
+    output_tokens: int
+    cached: bool
+    backend: str
+    model: str
+
+
+def parse(question: str, backend: str | None = None) -> Parsed:
+    """Ask the LLM to read `question` and return its JSON reading (cached per question).
+
+    The same question on the same backend, model and prompt is answered from the disk cache
+    at no token cost. An answer that is not valid JSON is not kept in the cache, so the next
+    call asks again; `raw` is None in that case.
+    """
+    from sec10k.extract.llm_extract import call_cached, drop_cached
+    from sec10k.llm.providers import get_llm
+
+    llm = get_llm(backend)
+    system, prompt = system_prompt(), f"Question: {question.strip()}"
+    res = call_cached(llm, system, prompt, MAX_PARSE_TOKENS)
+    if res.data is None:
+        drop_cached(llm, system, prompt)
+    r = res.response
+    return Parsed(res.data, r.input_tokens, r.output_tokens, res.cached, r.backend, r.model)
+
+
+def understand(question: str, backend: str | None = None, linker: Linker | None = None) -> tuple[QueryPlan, Parsed]:
+    """Read a question with the LLM and turn the reading into a checked QueryPlan.
+
+    This is the entry point retrieval uses. If the LLM's answer was not valid JSON, the plan
+    is a descriptive one (vector search only) with a warning.
+    """
+    parsed = parse(question, backend)
+    plan = build_plan(question, parsed.raw or {}, linker)
+    if parsed.raw is None:
+        plan.warnings.insert(0, "the LLM's reading was not valid JSON; falling back to vector search")
+    return plan, parsed
+
+
+def show(plan: QueryPlan) -> str:
+    """A readable multi-line summary of a plan, for the command line and for checking by hand."""
+    rank = f"   rank_by: {plan.rank_by}" if plan.rank_by else ""
+    lines = [f"Q: {plan.question}", f"  qtype: {plan.qtype}   topic: {plan.topic!r}{rank}"]
+    for e in plan.entities:
+        target = f"{e.name} [{e.label}{' ' + e.ticker if e.ticker else ''}]" if e.linked else "-"
+        lines.append(f"  entity: {e.text!r} ({e.type}) -> {target}  via {e.method}")
+    for s in plan.steps:
+        lines.append(f"  step:   {s.subject}  -{'|'.join(s.relations)}->  {s.object}")
+    years = f"{plan.year_from or '…'}–{plan.year_to or '…'}" if (plan.year_from or plan.year_to) else "all"
+    lines.append(f"  years: {years}  compare: {plan.compare_years}  sections: {plan.sections or 'all'}"
+                 f"  filers: {plan.filer_tickers or '-'}")
+    lines += [f"  WARN: {w}" for w in plan.warnings]
+    return "\n".join(lines)
+
+
+def main() -> None:
+    """Command line: link one name (`--link`), print the prompt (`--prompt`), or read a question."""
+    ap = argparse.ArgumentParser()
+    ap.add_argument("question", nargs="?", help="a question to read with the LLM (spends tokens unless cached)")
+    ap.add_argument("--backend", help="LLM backend (default: LLM_BACKEND from .env)")
+    ap.add_argument("--link", help="only link this name, no LLM")
+    ap.add_argument("--type", help="entity type for --link: " + ", ".join(ENTITY_TYPES))
+    ap.add_argument("--prompt", action="store_true", help="print the system prompt, no LLM")
+    a = ap.parse_args()
+    if a.prompt:
+        print(system_prompt())
+    elif a.link:
+        print(Linker().link(a.link, a.type))
+    elif a.question:
+        plan, p = understand(a.question, a.backend)
+        print(show(plan))
+        print(f"  tokens: in={p.input_tokens:,} out={p.output_tokens:,}  "
+              f"({p.backend}, {p.model}{', cached' if p.cached else ''})")
+    else:
+        ap.error("give a question, --link NAME or --prompt")
+
+
+if __name__ == "__main__":
+    main()
