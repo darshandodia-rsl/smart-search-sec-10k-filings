@@ -86,6 +86,37 @@ Q20 are graded against the filings**. Findings that need fixing are in `COMEBACK
 | Q24 | — (text only) | FY2024 = year ended **Jan 31, 2025** (Veeva's "fiscal 2025"). FX mainly Euro, Yen, Canadian dollar, Pound, Yuan; ~**83%** of revenues and ~**81%** of expenses in USD; some hedging; FX gains/losses immaterial. **$5.2B** cash and short-term investments; ±100 bp = **$58M** market value change |
 | Q25 | — (text only) | Intelligent Cloud revenue +**$17.5B (20%)**: server products and cloud services +$17.8B (22%), **Azure and other cloud services +30%** on consumption-based services; server products +3% (hybrid, multi-cloud); enterprise and partner services −$306M (4%); operating income +$11.7B (31%) |
 
+### Expected answers on the 96-company graph (rechecked 2026-12-04) — use these for Run 3
+Same queries as the tables above (Q4–Q10: the original Cypher; Q11–Q23: "Queries Q11–Q25" below),
+re-run read-only on Neo4j after the Phase 5 re-run on **all 96 companies whose extraction had
+results** (73,770 fact edges; the 25 formerly unloaded ones are now entity-resolved graph nodes,
+plus CACI IOT LDOS LNWO PCOR PSN RBLX SPSC TOST). **RBLX is partial** (28 items still pending when
+loaded). Where a question is graded against the filings, the filing answer is restated with what
+the new companies add. Q1–Q3 have no expected answer; Q24 and Q25 are text-only and unchanged.
+
+| # | Graph (96 companies) | Change vs the 62 / 87 answers |
+|---|---|---|
+| Q4 | **10**: ESTC, FTNT, GEN, MSFT, OTEX, PANW, QLYS, RPD, S, TENB | + OTEX |
+| Q5 | **32**: ADBE BOX DBX ESTC FIVN FROG FTNT GDDY GEN GTLB GTM MDB NOW NTNX OKTA ORCL OTEX PANW PATH PTC RBLX RNG RPD S TDC TEAM TENB TTWO VEEV WDAY ZM ZS | 23 → 32 |
+| Q6 | PANW names: FTNT 4 risks, MSFT 1. Name PANW: NET 33, FTNT 4, MSFT 1, DT 1 | unchanged |
+| Q7 | Inability to protect IP (67 companies), currency exchange rates (66), international operations and expansion (64), third-party IP infringement claims (61), attracting and retaining personnel (53) / stock price volatility (53) | new order: IP protection now first; personnel enters the top 5 |
+| Q8 | **40** companies name Amazon Web Services as a supplier (incl. TOST, TYL, GWRE, GDDY, VEEV, WK, PCOR, LNWO, RBLX) | 28 → 40 |
+| Q9 | Unchanged: 2015 Check Point, Cisco, FireEye, Fortinet, Gen Digital, HP, IBM, Intel, Juniper; 2024 Alphabet, Check Point, Cisco, CrowdStrike, Fortinet, Microsoft, Wiz, Zscaler; Zscaler + CrowdStrike from 2020, Microsoft 2023, Alphabet + Wiz 2024 | unchanged |
+| Q10 | 1 (2018, MSFT), 4 (2019), 7 (2020), 11 (2021), 10 (2022), 61 (2023), **79 (2024)** of 96 | FY2023 42 → 61, FY2024 53 → 79 |
+| Q11 | FY2015–19: Google, Other Bets. FY2020–24: Google Services, Google Cloud, Other Bets | unchanged |
+| Q12 | Partners **13**: BL 2023–24, DT 2024, FIVN 2017–20/22/24, GWRE 2015, MANH 2020–24, MDB 2017–24, NOW 2023–24, OTEX 2015–24, PATH 2021, PEGA 2015–24, QLYS 2019–22, TDC 2015–16, VEEV 2015/2017–23. Competitors **5**: CTSH 2015–24, EPAM 2015–24, GWRE 2015–16, LDOS 2016–17/2023–24 (incl. Accenture Federal Systems), VRSK 2020–22 | competitors + LDOS (left out of the 87) |
+| Q13 | **12**: BOX, DOCU, DT, FIVN, OKTA, PATH, PD, QLYS, RNG, RPD, VRNS, ZM | same as the 87 answer |
+| Q14 | By node: Microsoft 32, Alphabet 27, Amazon Web Services 21, IBM 15, Amazon 15, Accenture 13, Google Cloud 12. Merged by family: Microsoft 32, Amazon/AWS 31, Alphabet/Google 27, IBM 19, Accenture 13, Salesforce 11, Deloitte / ServiceNow / Cognizant 10 | resolution now merges the Microsoft spellings (one node, 32); grade: Microsoft, Amazon/AWS, Google top 3, IBM 4th |
+| Q15 | Graph FY2021: Arx, Ultimate Information Systems (the same deal, 2 nodes), NIC, VendEngine, Glass Arc, DataSpec, Courthouse Technologies (a 2019 deal restated) | filing answer unchanged: **5** deals |
+| Q16 | 12 graph pairs: ADBE–Figma, ADBE–Marketo, GEN–Avast, GWRE–ISCS, INTU–Credit Karma, LNWO–NYX, LNWO–DEQ Systems, MSFT–Activision Blizzard, OTEX–Hewlett-Packard, OTEX–EMC, RNG–AT&T, RNG–Mitel | Filings: **7 real** (+ LNWO–NYX: competitor FY2015, acquired Jan 2018; LNWO–DEQ: competitor FY2015, acquired Jan 2017). **Partial:** OTEX–EMC, RNG–Mitel, + OTEX–HP ("certain CEM assets from HP Inc.", 2016). **Not completed:** ADBE–Figma. **Error still in the graph:** RNG–AT&T. GTM–LinkedIn, VEEV–Medidata, VEEV–Sparta have no ACQUIRED edge in the loaded graph (only COMPETES_WITH), so they no longer appear. The 9 newest companies were not searched for pairs the graph misses |
+| Q17 | FY2015–19: PANW, VRNS. FY2020–22: + FROG. FY2023 **19**: ADSK APP DV FLUT FROG FTNT GDDY GTM LNWO MDB NET PANW PAYC PLTR RBLX RNG TENB VEEV VRNS. FY2024 **15**: ADSK APP DV ESTC FROG GTM GWRE LNWO MDB OTEX PANW PAYC PLTR TENB VRNS | 87 answer + LNWO (2023–24), RBLX (2023) |
+| Q18 | EPAM risks: Belarus every year FY2015–24; Russia FY2015–16, 2018–19; Ukraine FY2015–19 and 2024; **none on Ukraine/Russia FY2020–23**. OPERATES_IN: Belarus 2017–24, Russia 2015–16/2018–21, Ukraine 2018 | matches the 87 answer (now in the graph) |
+| Q19 | **33** companies with a generative-AI theme, none before FY2023; FY2023 25, FY2024 24 ("generative design" excluded) | 32 → 33 |
+| Q20 | HAS_CUSTOMER with a distributor: ADSK, CVLT, FTNT, NTNX, S, TENB (TENB FY2020 only) | unchanged; filing answer also includes PANW (unnamed distributors) |
+| Q21 | Never name PANW: ESTC (FY2020–24), OTEX (FY2022). Per year also QLYS FY2017–18, TENB FY2018–20 | unchanged |
+| Q22 | Graph: TTWO OFFERS Grand Theft Auto V / Online / Trilogy, and "Grand Theft Auto VI" (FY2024, the unreleased game: a trap) | filing answer unchanged: **none** (planned for Fall 2025) |
+| Q23 | MSFT → OpenAI: PARTNERS_WITH 2023–24, COMPETES_WITH 2024, HAS_CUSTOMER 2024; no ACQUIRED | unchanged: Microsoft did not acquire OpenAI |
+
 #### Research notes Q11–Q25
 - **Q11** Text: GOOGL FY2019 Item 7 ("Google is our only reportable segment… disclosed as Other
   Bets"), FY2020 Item 1 ("two segments: Google Services and Google Cloud"), FY2024 Item 1 (same,
