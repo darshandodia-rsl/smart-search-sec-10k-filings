@@ -49,13 +49,19 @@ from sec10k.config import STATE_DIR  # also loads .env
 # --------------------------------------------------------------------------------------
 @dataclass
 class LLMResponse:
-    """The answer of one LLM call: the text, the tokens used, and which model/backend gave it."""
+    """The answer of one LLM call: the text, the tokens used, and which model/backend gave it.
+
+    `finish_reason` is why the model stopped, when the backend reports it: "stop" for a
+    finished answer, "length" when it hit the token limit (the text is then cut off).
+    Callers use it to flag cut-off answers instead of passing them on as complete.
+    """
 
     text: str
     input_tokens: int
     output_tokens: int
     model: str
     backend: str
+    finish_reason: str | None = None
 
     @property
     def total_tokens(self) -> int:
@@ -374,6 +380,7 @@ class GroqProvider(LLMProvider):
             output_tokens=r.usage.completion_tokens,
             model=r.model,
             backend=self.backend,
+            finish_reason=r.choices[0].finish_reason,
         )
 
 

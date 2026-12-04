@@ -51,9 +51,8 @@ from sec10k.graph.entity_embed import keyword_hits, nearest
 from sec10k.graph.schema import VALIDATION_SCHEMA
 from sec10k.graph.store import get_graph_store
 from sec10k.ingest.loader import SECTION_TITLES
-from sec10k.retrieval.query import TOPIC_TYPES, QueryPlan, understand
+from sec10k.retrieval.query import SYMMETRIC, TOPIC_TYPES, QueryPlan, understand
 
-SYMMETRIC = {"COMPETES_WITH", "PARTNERS_WITH"}  # matched in both directions
 MAX_ROWS = 5000          # safety limit on raw rows from one query
 MAX_GROUPS = 40          # groups handed on; keeps the answer prompt within Groq's per-minute limit
 QUOTES_PER_GROUP = 2     # evidence quotes kept per group
@@ -82,22 +81,38 @@ class Evidence:
 
 
 @dataclass
+class Link:
+    """The support for one step of the pattern within a group: which relations matched, and
+    per direction the fiscal years of the filings that state it and who stated them.
+
+    Each step keeps its own years because the steps of a chain are separate statements:
+    in "FTNT competes with PANW -> FTNT faces risk X -> X concerns China", the competitor
+    link may be stated in every year and the risk in one. Directions are split because
+    "PANW names X" and "X names PANW" are different statements with their own years and
+    filers (only COMPETES_WITH / PARTNERS_WITH have a "reverse").
+    """
+    relations: set[str] = field(default_factory=set)
+    years_by_dir: dict[str, set[int]] = field(default_factory=dict)
+    stated_by_dir: dict[str, set[str]] = field(default_factory=dict)
+
+
+@dataclass
 class Group:
     """One answer candidate: the nodes the question's variables matched, and its support.
 
     `nodes`: variable -> node. `matched`: names of the named/topic nodes the facts actually
-    touched (e.g. "Amazon Web Services" when the question said Amazon). `stated_by`: tickers
-    of the filers whose 10-Ks state the facts. `directions`: "as_asked" and/or "reverse".
-    `years_by_dir` / `stated_by_dir`: the same split by direction, since "PANW names X"
-    and "X names PANW" are different statements with their own years and filers.
+    touched (e.g. "Amazon Web Services" when the question said Amazon). `links`: step index
+    -> that step's support (years and filers per direction). `directions`: "as_asked" when
+    at least one matching chain has every link in the direction asked, "reverse" when at
+    least one has a link stated the other way. `years` / `stated_by`: all filing years and
+    filers over all links, used only to rank groups by how well supported they are.
     """
     nodes: dict[str, Node]
     relations: set[str] = field(default_factory=set)
     years: set[int] = field(default_factory=set)
     stated_by: set[str] = field(default_factory=set)
     directions: set[str] = field(default_factory=set)
-    years_by_dir: dict[str, set[int]] = field(default_factory=dict)
-    stated_by_dir: dict[str, set[str]] = field(default_factory=dict)
+    links: dict[int, Link] = field(default_factory=dict)
     matched: set[str] = field(default_factory=set)
     evidence: list[Evidence] = field(default_factory=list)
 
@@ -146,18 +161,24 @@ def anchor_ids(store, node_id: str, label: str | None) -> list[str]:
     return ids
 
 
-def topic_ids(store, text: str, labels: set[str]) -> tuple[list[str], str]:
+def topic_ids(store, text: str, labels: set[str],
+              alternatives: list[str] | tuple = ()) -> tuple[list[str], str]:
     """Risk/Theme nodes that belong to a topic, and a one-line note of how many were found.
 
     Takes the nearest names of the given types with similarity >= TOPIC_MIN_SCORE and adds
     every member of their clusters (clusters group differently worded versions of one risk),
     plus the names containing every word of the topic. Keyword hits are not widened: a name
     that merely contains "AI" ("AI regulation and privacy laws") can sit in a cluster of
-    risks that have nothing to do with AI.
+    risks that have nothing to do with AI. `alternatives` are other wordings of the same
+    topic from the query plan ("artificial intelligence" for "AI"). They are searched by
+    keyword only: a name must contain every word of one, which keeps them precise, whereas
+    matching each by meaning and widening to clusters would add loosely related risks
+    ("concentration of chip suppliers" is close in meaning to revenue concentration).
     """
     by_vector = {h["id"] for lab in sorted(labels) for h in nearest(text, TOPIC_K, lab)
                  if h["score"] >= TOPIC_MIN_SCORE}
-    by_keyword = {h["id"] for lab in sorted(labels) for h in keyword_hits(text, lab)}
+    by_keyword = {h["id"] for t in [text, *alternatives] for lab in sorted(labels)
+                  for h in keyword_hits(t, lab)}
     if not (by_vector or by_keyword):
         return [], f"topic '{text}': no {'/'.join(sorted(labels))} name is close enough"
     widened = set(by_vector)
@@ -170,7 +191,8 @@ def topic_ids(store, text: str, labels: set[str]) -> tuple[list[str], str]:
             UNWIND all AS id RETURN DISTINCT id""", param_map={"ids": sorted(by_vector)})
         widened |= {r["id"] for r in rows}
     ids = sorted(widened | by_keyword)
-    return ids, (f"topic '{text}': {len(by_vector)} {'/'.join(sorted(labels))} names by meaning "
+    also = f" (also by keyword as {', '.join(repr(a) for a in alternatives)})" if alternatives else ""
+    return ids, (f"topic '{text}'{also}: {len(by_vector)} {'/'.join(sorted(labels))} names by meaning "
                  f"(>= {TOPIC_MIN_SCORE}, {len(widened)} with their clusters), "
                  f"{len(by_keyword)} by keyword, {len(ids)} together")
 
@@ -225,7 +247,8 @@ def compile_plan(plan: QueryPlan, store, warnings: list[str]) -> _Compiled:
                 c.anchors[v] = term
             elif e and e.method == "topic":
                 v = f"a{len(c.anchors)}"
-                ids, note = topic_ids(store, term, (types & set(TOPIC_TYPES)) or set(TOPIC_TYPES))
+                ids, note = topic_ids(store, term, (types & set(TOPIC_TYPES)) or set(TOPIC_TYPES),
+                                      e.alternatives)
                 warnings.append(note)
                 c.params[v] = ids
                 c.where.append(f"{v}.id IN ${v}")
@@ -306,8 +329,10 @@ def _facts(plan: QueryPlan, store, c: _Compiled, res: GraphResult) -> list[dict]
     where = c.where + _year_conditions(plan, rels)
     nodes = ", ".join(f"{v}: {_node_map(v)}" for v in [*c.vars, *c.anchors])
     facts = ", ".join(
-        f"{{rel: type({r}), by: {r}.ticker, year: {r}.fiscal_year, ev: {r}.evidence, "
-        f"chunks: {r}.chunk_ids, verified: {r}.verified, dir: {d}}}" for r, d in c.rels.items())
+        f"{{step: {i}, rel: type({r}), by: {r}.ticker, year: {r}.fiscal_year, ev: {r}.evidence, "
+        f"chunks: {r}.chunk_ids, verified: {r}.verified, dir: {d}, "
+        f"both: {'true' if plan.steps[i].both_ways else 'false'}}}"
+        for i, (r, d) in enumerate(c.rels.items()))
     res.cypher = "\n".join(c.matches) + (f"\nWHERE {' AND '.join(where)}" if where else "") + \
         f"\nRETURN {{{nodes}}} AS nodes, [{facts}] AS facts\nLIMIT $max_rows"
     res.params = {**c.params, "year_from": plan.year_from, "year_to": plan.year_to, "max_rows": MAX_ROWS}
@@ -315,6 +340,12 @@ def _facts(plan: QueryPlan, store, c: _Compiled, res: GraphResult) -> list[dict]
     if len(rows) >= MAX_ROWS:
         res.warnings.append(f"more than {MAX_ROWS} matching rows; only the first {MAX_ROWS} were used")
     return rows
+
+
+def _answers(fact: dict) -> bool:
+    """True if a fact counts as an answer: stated in the direction asked, or on a step whose
+    direction the plan left open (`Step.both_ways`)."""
+    return fact["dir"] == "as_asked" or fact["both"]
 
 
 def _group(rows: list[dict], c: _Compiled, res: GraphResult) -> list[Group]:
@@ -329,13 +360,17 @@ def _group(rows: list[dict], c: _Compiled, res: GraphResult) -> list[Group]:
         g = groups.setdefault(key, Group(nodes))
         for v in c.anchors:
             g.matched.add(row["nodes"][v]["name"])
+        # A chain is in the direction asked only if every one of its links is; a link whose
+        # direction the plan could not settle (`both`) counts as asked either way.
+        g.directions.add("as_asked" if all(_answers(f) for f in row["facts"]) else "reverse")
         for f in row["facts"]:
             g.relations.add(f["rel"])
             g.years.add(f["year"])
             g.stated_by.add(f["by"])
-            g.directions.add(f["dir"])
-            g.years_by_dir.setdefault(f["dir"], set()).add(f["year"])
-            g.stated_by_dir.setdefault(f["dir"], set()).add(f["by"])
+            link = g.links.setdefault(f["step"], Link())
+            link.relations.add(f["rel"])
+            link.years_by_dir.setdefault(f["dir"], set()).add(f["year"])
+            link.stated_by_dir.setdefault(f["dir"], set()).add(f["by"])
             for quote, chunk in zip(f["ev"] or [], f["chunks"] or []):
                 g.evidence.append(Evidence(citation(f["by"], f["year"], chunk), quote, chunk, f["year"]))
     # Facts in the direction asked come first, then the best supported (most filers, years).
@@ -362,7 +397,7 @@ def _year_summary(rows: list[dict], c: _Compiled, res: GraphResult) -> None:
     focus = next(iter(c.vars))
     per_year: dict[int, set[str]] = {}
     for row in rows:
-        if not all(f["verified"] and f["dir"] == "as_asked" for f in row["facts"]):
+        if not all(f["verified"] and _answers(f) for f in row["facts"]):
             continue
         per_year.setdefault(row["facts"][0]["year"], set()).add(row["nodes"][focus]["name"])
     res.by_year = {y: sorted(n) for y, n in sorted(per_year.items())}
@@ -436,8 +471,11 @@ def show(res: GraphResult, max_groups: int = 10) -> str:
              f"  dropped_unverified={res.dropped_unverified}"]
     for g in res.groups[:max_groups]:
         dirs = "" if g.directions == {"as_asked"} else f"  dir={'/'.join(sorted(g.directions))}"
-        lines.append(f"    {g.label()}  | {'/'.join(sorted(g.relations))}  by {','.join(sorted(g.stated_by))}"
-                     f"  FY{min(g.years)}–{max(g.years)} ({len(g.years)} yrs){dirs}")
+        links = "; ".join(
+            f"{'/'.join(sorted(link.relations))} {d} FY{min(ys)}–{max(ys)} ({len(ys)} yrs) "
+            f"by {','.join(sorted(link.stated_by_dir[d]))}"
+            for _, link in sorted(g.links.items()) for d, ys in sorted(link.years_by_dir.items()))
+        lines.append(f"    {g.label()}  | {links}{dirs}")
         for e in g.evidence[:1]:
             lines.append(f"        \"{e.quote[:90]}\"  [{e.citation}]")
     if len(res.groups) > max_groups:

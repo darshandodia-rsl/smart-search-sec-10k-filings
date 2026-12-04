@@ -69,6 +69,8 @@ class LinkedEntity:
     `method` says how it was found: ticker, alias, entity_map, geography, vector, topic
     (a Risk/Theme kept as text) or none. `candidates` lists near misses when a vector
     lookup was too unsure to accept, so a person can see what almost matched.
+    `alternatives`: for a topic, other wordings filings use for the same thing ("AI" ->
+    "artificial intelligence"), so graph retrieval also finds risk names worded that way.
     """
     text: str
     type: str | None
@@ -79,6 +81,7 @@ class LinkedEntity:
     method: str = "none"
     score: float | None = None
     candidates: list[str] = field(default_factory=list)
+    alternatives: list[str] = field(default_factory=list)
 
     @property
     def linked(self) -> bool:
@@ -92,10 +95,13 @@ class Step:
 
     `subject` / `object` are a variable ("?x") or the text of an entity in the plan.
     `relations`: the relation names the step allows (one or more, all valid in the schema).
+    `both_ways`: for COMPETES_WITH / PARTNERS_WITH only, the plan could not tell which side
+    states it (see `orient_symmetric`), so statements in both directions count as answers.
     """
     subject: str
     relations: list[str]
     object: str
+    both_ways: bool = False
 
     def is_var(self, term: str) -> bool:
         """True if `term` is a variable such as "?x"."""
@@ -327,7 +333,7 @@ def check_steps(raw_steps: list[dict], entities: list[LinkedEntity],
         for term, fit in ((subj, subj_fit), (obj, obj_fit)):
             if term.startswith("?"):
                 var_types[term] &= fit
-        steps.append(Step(subj, kept, obj))
+        steps.append(Step(subj, kept, obj, bool(s.get("both_ways")) and set(kept) <= SYMMETRIC))
     used = {t for s in steps for t in (s.subject, s.object) if t.startswith("?")}
     return steps, {v: sorted(t) for v, t in var_types.items() if v in used}
 
@@ -351,7 +357,72 @@ def derive_qtype(steps: list[Step], compare_years: bool) -> str:
 
 # Words that exclude something ("outside the U.S.", "except Microsoft"). Pattern steps can
 # only say what must be there, so a question with one of these gets a warning.
+# Relations either company may state about the other; matched in both directions by graph
+# search, and oriented by the plan's "stated_by" (see `orient_symmetric`).
+SYMMETRIC = {"COMPETES_WITH", "PARTNERS_WITH"}
+
 _NEGATION = re.compile(r"\b(outside|except|excluding|other than|not|never|without|non-)", re.I)
+# An "unexpressed" condition that is only a year limit: "by 2024", "since 2020", "in FY2023",
+# "2019-2021". Group 1 is the word before the year, groups 2 / 3 the years.
+_YEAR_ONLY = re.compile(
+    r"^\s*(by|since|in|from|until|till|through|before|after|as of|during|between)?\s*(?:the\s+)?"
+    r"(?:fiscal\s+(?:year\s+)?|fy\s*)?(\d{4})(?:\s*(?:-|–|to|and)\s*(?:fiscal\s+(?:year\s+)?|fy\s*)?(\d{4}))?\s*$",
+    re.I)
+
+
+def year_only_limit(text: str) -> tuple[int | None, int | None] | None:
+    """If `text` is only a year limit, its (from, to) fiscal years; otherwise None.
+
+    The query LLM sometimes puts such limits in "unexpressed" although the years filter
+    handles them; this lets the plan move them there instead of sending the question to
+    text-to-Cypher. "by 2024" -> (None, 2024), "since 2020" -> (2020, None), "in 2023" ->
+    (2023, 2023), "2019-2021" -> (2019, 2021).
+    """
+    m = _YEAR_ONLY.match(text)
+    if not m:
+        return None
+    word, a, b = (m.group(1) or "").lower(), int(m.group(2)), m.group(3)
+    if b:
+        return a, int(b)
+    if word in ("by", "until", "till", "through", "before", "as of"):
+        return None, a
+    if word in ("since", "from", "after"):
+        return a, None
+    return a, a
+
+
+def orient_symmetric(raw_steps: list[dict], warnings: list[str]) -> list[dict]:
+    """Point every COMPETES_WITH / PARTNERS_WITH step from the side whose 10-K states it.
+
+    Facts are written from the filer's point of view, so the subject of a step is the
+    company making the statement. For these two relations either side may state it, and
+    "Palo Alto Networks' competitors" (the ones PANW names) differs from "companies that
+    name Palo Alto Networks". The query LLM says which side states it in "stated_by" (an
+    end of the step); this function makes that end the subject, so the direction follows
+    from that one explicit answer rather than from the order the LLM wrote the step in.
+
+    The order the step is written in is a second signal (its subject should be the stating
+    side). When "stated_by" names the object, the two signals disagree and either may be
+    the wrong one, so the step is kept as written and marked `both_ways`: statements in
+    either direction count as answers, each still labelled with who named whom.
+    A missing or unknown "stated_by" leaves the step as written, with a warning.
+    """
+    out = []
+    for s in raw_steps:
+        rels = s.get("relation") or []
+        rels = {rels} if isinstance(rels, str) else set(rels)
+        subj, obj = str(s.get("subject", "")).strip(), str(s.get("object", "")).strip()
+        by = str(s.get("stated_by") or "").strip()
+        if rels and rels <= SYMMETRIC:
+            if by == obj:
+                s = {**s, "both_ways": True}
+                warnings.append(f"step {subj} -{sorted(rels)}-> {obj}: direction unclear (written "
+                                f"one way, 'stated_by' {by}): statements in both directions are used")
+            elif by != subj:
+                warnings.append(f"step {subj} -{sorted(rels)}-> {obj}: 'stated_by' "
+                                f"{by or 'missing'}, direction kept as written")
+        out.append(s)
+    return out
 
 
 def split_places(raw_steps: list[dict], entities: list[LinkedEntity], linker: Linker,
@@ -362,9 +433,13 @@ def split_places(raw_steps: list[dict], entities: list[LinkedEntity], linker: Li
     The graph says more: a risk CONCERNS a Geography. So in a FACES_RISK step, a risk topic
     whose text contains a place the graph knows becomes a variable, plus one step
     `(?variable, CONCERNS, place)` per place. The model reading the question is asked to do
-    this itself, but does not do it reliably, so it is enforced here.
+    this itself, but does not do it reliably, so it is enforced here. When the model did
+    write its own step about the topic ("China-related risks" CONCERNS China), the topic is
+    renamed to the variable there too and the step, now a duplicate, is dropped; left as it
+    was, it would share no variable with the rest of the pattern.
     """
     by_text = {e.text: e for e in entities}
+    renamed: dict[str, str] = {}
     out = []
     for i, s in enumerate(raw_steps):
         s = dict(s)
@@ -378,6 +453,7 @@ def split_places(raw_steps: list[dict], entities: list[LinkedEntity], linker: Li
             continue
         var = f"?risk_place{i}"
         s["object"] = var
+        renamed[term] = var
         for place in places:
             if place not in by_text:
                 by_text[place] = linker.link(place, "Geography")
@@ -385,7 +461,16 @@ def split_places(raw_steps: list[dict], entities: list[LinkedEntity], linker: Li
             out.append({"subject": var, "relation": "CONCERNS", "object": place})
         warnings.append(f"topic '{term}' names {', '.join(places)}: matched as risks that CONCERN "
                         f"{', '.join(places)}")
-    return out
+    deduped, seen = [], set()
+    for s in out:
+        s = {**s, "subject": renamed.get(str(s.get("subject", "")).strip(), s.get("subject")),
+             "object": renamed.get(str(s.get("object", "")).strip(), s.get("object"))}
+        rels = s.get("relation") or []
+        key = (s["subject"], tuple(sorted([rels] if isinstance(rels, str) else rels)), s["object"])
+        if key not in seen:
+            seen.add(key)
+            deduped.append(s)
+    return deduped
 
 
 def _year(value) -> int | None:
@@ -395,6 +480,19 @@ def _year(value) -> int | None:
     except (TypeError, ValueError):
         return None
     return y if 1990 <= y <= 2100 else None
+
+
+def _alternatives(raw_alt, text: str) -> list[str]:
+    """The LLM's other wordings for a topic, cleaned: strings only, no repeats of the topic or
+    of each other, at most MAX_ALTERNATIVES. Anything else in the field is ignored."""
+    out: list[str] = []
+    seen = {text.strip().lower()}
+    for a in raw_alt if isinstance(raw_alt, list) else []:
+        a = str(a).strip() if isinstance(a, str) else ""
+        if a and a.lower() not in seen:
+            seen.add(a.lower())
+            out.append(a)
+    return out[:MAX_ALTERNATIVES]
 
 
 def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryPlan:
@@ -414,6 +512,8 @@ def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryP
             continue
         type_ = item.get("type") if item.get("type") in ENTITY_TYPES else None
         e = linker.link(text, type_)
+        if e.method == "topic":
+            e.alternatives = _alternatives(item.get("alt"), text)
         if not e.linked and e.method != "topic":
             note = f"; closest: {', '.join(e.candidates)}" if e.candidates else ""
             warnings.append(f"'{text}' not linked to a graph node{note}")
@@ -425,7 +525,8 @@ def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryP
             if term and not term.startswith("?") and term not in {e.text for e in entities}:
                 entities.append(linker.link(term))
 
-    raw_steps = split_places(raw.get("steps") or [], entities, linker, warnings)
+    raw_steps = orient_symmetric(raw.get("steps") or [], warnings)
+    raw_steps = split_places(raw_steps, entities, linker, warnings)
     steps, var_types = check_steps(raw_steps, entities, warnings)
 
     years = raw.get("years") or {}
@@ -457,6 +558,15 @@ def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryP
         rank_by = None
 
     unexpressed = str(raw.get("unexpressed") or "").strip() or None
+    limit = year_only_limit(unexpressed) if unexpressed else None
+    if limit:
+        # A year limit is the years filter's job, not text-to-Cypher's. Used only when the
+        # plan has no years yet; otherwise the plan's own years stand.
+        if not (y_from or y_to):
+            y_from, y_to = (min(max(y, FIRST_YEAR), LAST_YEAR) if y else None for y in limit)
+        warnings.append(f"'{unexpressed}' is a year limit: handled by the years filter "
+                        f"(years {y_from or '…'}–{y_to or '…'})")
+        unexpressed = None
     if unexpressed:
         warnings.append(f"the plan cannot express: {unexpressed}")
 
@@ -468,7 +578,8 @@ def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryP
 # --------------------------------------------------------------------------------------
 # Reading the question with an LLM
 # --------------------------------------------------------------------------------------
-QUERY_PROMPT_VERSION = 6   # change when the prompt changes, so the record shows which one ran
+QUERY_PROMPT_VERSION = 8   # change when the prompt changes, so the record shows which one ran
+MAX_ALTERNATIVES = 4       # other wordings kept per topic
 MAX_PARSE_TOKENS = 1000    # answer limit; for gpt-oss this includes its thinking tokens
 
 EXAMPLES = """Example 1
@@ -480,7 +591,8 @@ Question: Which companies rely on Google Cloud to host their platforms?
 
 Example 2
 Question: How did Okta's focus on artificial intelligence change between 2019 and 2024?
-{"entities": [{"text": "Okta", "type": "Company"}, {"text": "artificial intelligence", "type": "Theme"}],
+{"entities": [{"text": "Okta", "type": "Company"},
+              {"text": "artificial intelligence", "type": "Theme", "alt": ["AI", "machine learning", "generative AI"]}],
  "steps": [{"subject": "Okta", "relation": "FOCUSES_ON", "object": "artificial intelligence"}],
  "years": {"from": 2019, "to": 2024}, "compare_years": true, "sections": [],
  "rank_by": null, "unexpressed": null, "topic": "focus on artificial intelligence"}
@@ -490,7 +602,21 @@ Question: What does Datadog say about its liquidity in the MD&A of its 2023 10-K
 {"entities": [{"text": "Datadog", "type": "Company"}],
  "steps": [],
  "years": {"from": 2023, "to": 2023}, "compare_years": false, "sections": ["item_7"],
- "rank_by": null, "unexpressed": null, "topic": "liquidity"}"""
+ "rank_by": null, "unexpressed": null, "topic": "liquidity"}
+
+Example 4
+Question: Who are Zscaler's competitors?
+{"entities": [{"text": "Zscaler", "type": "Company"}],
+ "steps": [{"subject": "Zscaler", "relation": "COMPETES_WITH", "object": "?x", "stated_by": "Zscaler"}],
+ "years": {"from": null, "to": null}, "compare_years": false, "sections": [],
+ "rank_by": null, "unexpressed": null, "topic": "competitors"}
+
+Example 5
+Question: Which companies say they partner with Snowflake?
+{"entities": [{"text": "Snowflake", "type": "Company"}],
+ "steps": [{"subject": "?x", "relation": "PARTNERS_WITH", "object": "Snowflake", "stated_by": "?x"}],
+ "years": {"from": null, "to": null}, "compare_years": false, "sections": [],
+ "rank_by": null, "unexpressed": null, "topic": "partners"}"""
 
 
 def system_prompt() -> str:
@@ -515,13 +641,19 @@ point of view, e.g. "we compete with Google" is Filer COMPETES_WITH Google):
 Return a JSON object with these keys:
 - "entities": every company, product, segment, place, risk or theme the question names, as
   {{"text": <name exactly as written in the question>, "type": <entity type>}}. Only names in the
-  question; never add names from your own knowledge.
+  question; never add names from your own knowledge. For a risk or theme, also give "alt": up
+  to 4 other short wordings that 10-K filings commonly use for the same thing (the full form of
+  an abbreviation or the reverse, close synonyms), e.g. "AI": ["artificial intelligence",
+  "machine learning", "generative AI"]. Never broader or merely related terms. Leave "alt" out
+  for other entity types.
 - "steps": the graph pattern the answer follows, as triples {{"subject", "relation", "object"}}.
   Subject and object are an entity "text" from "entities" or a variable such as "?x" for the
   unknown things the question asks about. Use the same variable for the same unknown across
   steps. "relation" is one relation name, or a list of names when the question allows several.
-  Direction matters: "X's competitors" is X COMPETES_WITH ?x; "companies that name X as a
-  competitor" is ?x COMPETES_WITH X. When the question names a risk or theme, use its text
+  For a COMPETES_WITH or PARTNERS_WITH step, also give "stated_by": the end of the step (an
+  entity text or a variable) whose own 10-K states the relationship. "X's competitors", "who
+  does X compete with", "X's partners": X. "Which companies compete with X", "companies that
+  name X as a competitor", "who partners with X": the variable. When the question names a risk or theme, use its text
   as that step's object instead of a variable ("companies that see AI as a risk" is
   ?x FACES_RISK AI). A country or region named in the question is always its own Geography
   entity, even inside a phrase like "China-related risks": link a risk to it with CONCERNS and
@@ -599,7 +731,8 @@ def show(plan: QueryPlan) -> str:
     lines = [f"Q: {plan.question}", f"  qtype: {plan.qtype}   topic: {plan.topic!r}{rank}"]
     for e in plan.entities:
         target = f"{e.name} [{e.label}{' ' + e.ticker if e.ticker else ''}]" if e.linked else "-"
-        lines.append(f"  entity: {e.text!r} ({e.type}) -> {target}  via {e.method}")
+        alt = f"  alt: {e.alternatives}" if e.alternatives else ""
+        lines.append(f"  entity: {e.text!r} ({e.type}) -> {target}  via {e.method}{alt}")
     for s in plan.steps:
         lines.append(f"  step:   {s.subject}  -{'|'.join(s.relations)}->  {s.object}")
     years = f"{plan.year_from or '…'}–{plan.year_to or '…'}" if (plan.year_from or plan.year_to) else "all"
