@@ -97,18 +97,23 @@ async function readFilings(
 
 /**
  * Reads how far each company-year's extraction has got, keyed "PANW:2015":
- * 'full' when every "extract" item of that year is finished (items out of
- * retries count as finished), 'part' when some but not all are done.
+ * 'full' when every item of that year is finished, 'part' when some but not
+ * all are done. An "extract" item is finished when it is done (or out of
+ * retries); a "reuse" item is finished when the item it copies is. A year whose
+ * text is entirely unchanged has only reuse items, so it is covered too.
  *
  * The Filings grid colours a year's box from this: bright green for full,
  * dim green for part, grey for years with nothing done yet.
  */
 async function readYearProgress($: any): Promise<Map<string, 'full' | 'part'>> {
-  const sql = `SELECT ticker || ':' || fiscal_year,
-      CASE WHEN SUM(status = 'done' OR (status = 'failed' AND attempts >= ${MAX_ATTEMPTS})) = COUNT(*)
+  const finished = (t: string) => `(${t}.status = 'done' OR (${t}.status = 'failed' AND ${t}.attempts >= ${MAX_ATTEMPTS}))`
+  const sql = `SELECT i.ticker || ':' || i.fiscal_year,
+      CASE WHEN SUM(CASE WHEN i.kind = 'extract' THEN ${finished('i')} ELSE ${finished('s')} END) = COUNT(*)
            THEN 'full' ELSE 'part' END
-    FROM items WHERE kind = 'extract'
-    GROUP BY ticker, fiscal_year HAVING SUM(status = 'done') > 0`
+    FROM items i LEFT JOIN items s ON s.item_id = i.source
+    GROUP BY i.ticker, i.fiscal_year
+    HAVING SUM(i.kind = 'extract' AND i.status = 'done') > 0
+        OR SUM(i.kind = 'reuse' AND s.status = 'done') > 0`
   const out = new Map<string, 'full' | 'part'>()
   try {
     const r = await $.process.run(['/usr/bin/sqlite3', JOBS_DB, sql], { timeoutMs: 10000 })

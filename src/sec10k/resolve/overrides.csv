@@ -6,3 +6,15 @@ NetSuite ERP,Oracle NetSuite,PRODUCT_OF,NetSuite ERP is the product of the compa
 Alibaba Cloud,Alibaba,SUBSIDIARY_OF,Alibaba's cloud business unit that owns its own products (like AWS / Amazon); LLM said DIFFERENT
 Alibaba Cloud Services,Alibaba,SUBSIDIARY_OF,another name for Alibaba Cloud; LLM said PRODUCT_OF
 Deloitte & Touche,Deloitte Consulting,SAME,member firms of one Deloitte network kept as one entity; LLM said DIFFERENT
+Dynamics CRM,Microsoft,PRODUCT_OF,Dynamics CRM is a Microsoft product; Microsoft Dynamics stays a product (the LLM made it an owner of its sub-products)
+Microsoft Dynamics 365,Microsoft,PRODUCT_OF,Dynamics 365 is a Microsoft product; see Dynamics CRM
+Microsoft Dynamics AX,Microsoft,PRODUCT_OF,Dynamics AX is a Microsoft product; see Dynamics CRM
+GoDaddy Registry,GoDaddy,SUBSIDIARY_OF,GoDaddy's registry business unit; LLM also said PRODUCT_OF
+IBM-Sterling Commerce,IBM,SUBSIDIARY_OF,Sterling Commerce is a company IBM acquired; kept apart from the IBM Sterling product line
+IBM-Sterling Commerce,IBM Sterling,DIFFERENT,the acquired company is not its product line; LLM said SAME
+Barclays Capital,Barclays,SUBSIDIARY_OF,Barclays' investment bank; LLM said SAME
+Barclays Bank PLC,Barclays,SUBSIDIARY_OF,Barclays' bank entity; LLM said SAME
+JPMorgan Chase Bank N.A.,JPMorgan Chase,SAME,filings name the bank as JPMorgan; LLM said SUBSIDIARY_OF
+Dynamics CRM,Microsoft Dynamics,DIFFERENT,not an owner link: the Dynamics products link to Microsoft directly
+Microsoft Dynamics 365,Microsoft Dynamics,DIFFERENT,see Dynamics CRM / Microsoft Dynamics
+Microsoft Dynamics AX,Microsoft Dynamics,DIFFERENT,see Dynamics CRM / Microsoft Dynamics
