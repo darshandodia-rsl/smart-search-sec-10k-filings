@@ -17,10 +17,31 @@ sources it was given, the token cost, and a hand check of the answer against its
 | Q8 | Which companies host their platform on Amazon Web Services? | cross-company aggregate |
 | Q9 | How did Palo Alto Networks' named competitors change from 2015 to 2024? | change over time |
 | Q10 | When did companies start describing AI as a risk, and how widespread is it by 2024? | change over time, cross-company |
+| Q11 | How did Alphabet's reported business segments change between 2015 and 2024? | single company, change over time |
+| Q12 | Which companies name Accenture as a partner, and which name it as a competitor? | relationship (reverse direction), two relations |
+| Q13 | Which companies say their products integrate with ServiceNow? | relationship (reverse direction) |
+| Q14 | Which companies are named as partners by the most filers? | cross-company aggregate (ranking) |
+| Q15 | Which companies did Tyler Technologies acquire in fiscal 2021? | single company, specific fiscal year |
+| Q16 | Which companies acquired a company they had earlier named as a competitor? | multi-hop + time |
+| Q17 | Which companies describe risks tied to Israel, and how did that change after the October 2023 war? | change over time, cross-company |
+| Q18 | How did EPAM describe the risks of its operations in Ukraine, Belarus and Russia from 2015 to 2024? | single company, change over time |
+| Q19 | Which companies emphasize generative AI as a strategic focus, and when did they start? | change over time ("when did it start"), cross-company |
+| Q20 | Which companies depend on distributors such as Ingram Micro, TD Synnex or Arrow for a large share of revenue? | cross-company, specific fact |
+| Q21 | Which companies name CrowdStrike as a competitor but not Palo Alto Networks? | exclusion (negative) |
+| Q22 | How much revenue did Grand Theft Auto VI generate for Take-Two through fiscal 2024? | negative (filings say it was not released) |
+| Q23 | How much did Microsoft pay to acquire OpenAI, and when? | false premise (negative) |
+| Q24 | What does Veeva say about foreign-currency and interest-rate risk in Item 7A of its FY2024 10-K? | descriptive, named section, specific year |
+| Q25 | In its FY2024 MD&A, what does Microsoft say drove Intelligent Cloud revenue growth? | descriptive, named section, specific year |
 
 Q4–Q10 each need something plain vector search cannot do well: gather or count across many
 filings (Q4, Q7, Q8, Q10), follow two links in a row (Q5, Q6), or line up one fact across
 years (Q9).
+
+Q11–Q25 (added 2026-12-04) cover the relations Q1–Q10 do not test (ACQUIRED, HAS_CUSTOMER,
+HAS_SEGMENT, INTEGRATES_WITH, PARTNERS_WITH, FOCUSES_ON, OPERATES_IN / CONCERNS) and add
+question shapes: a ranking (Q14), a specific fiscal year (Q15, Q24, Q25), a named section (Q24
+Item 7A, Q25 MD&A), an exclusion (Q21), and questions whose honest answer is "no" or "the filings
+don't say that" (Q22, Q23). Q22–Q25 are answered from text; the others need the graph.
 
 ### Expected answers (what the graph holds)
 Checked with Cypher on 2026-11-30 and rechecked 2026-12-04 (unchanged except Q6 NET and Q10), graph of **62 companies** (45,727 fact edges, after entity
@@ -35,6 +56,139 @@ resolution and clustering). Counts grow as more companies are loaded; re-check b
 | Q8 | 28 companies name Amazon Web Services as a supplier |
 | Q9 | 2015: Check Point, Cisco, FireEye, Fortinet, Gen Digital (Symantec), HP, IBM, Intel, Juniper. 2024: Check Point, Cisco, CrowdStrike, Fortinet, Google, Microsoft, Wiz, Zscaler. Zscaler + CrowdStrike from 2020, Microsoft from 2023, Wiz + Google in 2024 |
 | Q10 | Companies with an AI-related risk ("AI" as a whole word, "artificial intelligence", "generative", "machine learning", "LLM"): 1 (2018, MSFT), 4 (2019), 7 (2020), 9 (2021), 9 (2022), 42 (2023), 53 (2024). Rechecked 2026-12-04; the first count (2 in 2018, 10 in 2022) matched " ai" inside other words |
+
+### Expected answers Q11–Q25 (graph and filings, 87 companies)
+Researched 2026-12-04 over the **87 companies whose extraction was finished** (job store: every
+item `done` or `reuse`; LDOS finished later the same day and is left out). **Graph (62)** = Neo4j
+as loaded (entity-resolved, clustered). **+U** = what the **25 finished but unloaded** companies
+add (AI BL CTSH EPAM FDS FLUT FRSH GDDY GTM GWRE JKHY MANH OTEX PATH PEGA PTC SSNC TDC TTWO TYL
+VEEV VRSK VRSN WK XYZ), read from the job store's `results` with `graph.facts.collect()` in memory
+(reuse items included, no entity map, so names are not merged and risks not clustered). Verified
+facts only. Every answer was then checked against the filing text (at least 2 filings each,
+selected via `manifest.csv`). Where the graph and the filings differ, both are given; **Q16 and
+Q20 are graded against the filings**. Findings that need fixing are in `COMEBACK_LATER.md` #22–27.
+
+| # | Graph (62) | All 87 / what the filings say (grade against this) |
+|---|---|---|
+| Q11 | FY2015–19: Google, Other Bets. FY2020–24: Google Services, Google Cloud, Other Bets | Same (no unloaded company involved). Before 2020 Google was the only *reportable* segment; Other Bets combines the other operating segments |
+| Q12 | Partners 5: DT 2024; FIVN 2017–20, 22, 24; MDB 2017–24; NOW 2023–24; QLYS 2019–22. Competitors 0 | Partners **13** (+U BL 2023–24; GWRE 2015; MANH 2020–24; OTEX 2015–24; PATH 2021; PEGA 2015–24; TDC 2015–16; VEEV 2015, 17–23). Competitors **4** (U: CTSH 2015–24; EPAM 2015–24; GWRE 2015–16; VRSK 2020–22). GWRE is in both lists |
+| Q13 | 11: BOX 2023–24, DOCU 22–24, DT 20–23, FIVN 17–24, OKTA 17–24, PD 19–24, QLYS 16–21, RNG 24, RPD 17–22, VRNS 24, ZM 22–24 | **12** (+PATH 2021–23). Context: partner only ADBE, CVLT, GEN (+CTSH); name ServiceNow as a competitor MSFT, PAYC, PD, TEAM (+FRSH, OTEX, PEGA). PD both integrates and competes |
+| Q14 | By node: Microsoft 18, Alphabet 18, Amazon Web Services 13, IBM 10, ServiceNow 9, Amazon 9 | Names merged by hand (graph → 87): Microsoft 18 → **29**, Amazon/AWS 19 → **28**, Alphabet/Google 18 → **26**, IBM 13 → **19**, Accenture 5 → **13**, Salesforce 8 → 11, Deloitte 4 → 10, ServiceNow 9 → 10, Cognizant 3 → 10. Grade: Microsoft, Amazon/AWS, Google top 3 (order depends on merging), IBM 4th |
+| Q15 | — (TYL not loaded) | **5** acquired in 2021: NIC Inc. (Apr 21, ~$2.0B net of cash), VendEngine (Sep 1, $83.8M), Ultimate Information Systems dba Arx (Sep 9, $12.8M), Glass Arc dba ReadySub + DataSpec (Mar 31, $12.1M combined). FY2021 facts also hold Courthouse Technologies (a 2019 deal restated in the FY2021 filing) |
+| Q16 | 7 pairs: ADBE–Marketo, ADBE–Figma, GEN–Avast, INTU–Credit Karma, MSFT–Activision Blizzard, RNG–AT&T, RNG–Mitel (+U 5: GTM–LinkedIn, GWRE–ISCS, OTEX–EMC, VEEV–Medidata, VEEV–Sparta) | **5 real**: ADBE–Marketo (competitor FY2016–17, bought Oct 2018), INTU–Credit Karma (FY2017–20, closed Dec 2020), MSFT–Activision Blizzard (FY2015–19, closed Oct 2023), GEN–Avast (FY2020–22, closed Sep 2022), GWRE–ISCS (FY2015–16, bought Feb 2017). **Partial:** OTEX–EMC (content division, 2017), RNG–Mitel (certain assets, $26.3M, Jun 2024). **Not completed:** ADBE–Figma (terminated Dec 2023). **Extraction errors:** RNG–AT&T, GTM–LinkedIn, VEEV–Medidata, VEEV–Sparta |
+| Q17 | FY2015–19: PANW, VRNS. FY2020–22: + FROG. FY2023 **13**: ADSK APP DV FROG FTNT MDB NET PANW PAYC PLTR RNG TENB VRNS. FY2024 **11**: ADSK APP DV ESTC FROG MDB PANW PAYC PLTR TENB VRNS | FY2023 **17** (+FLUT GDDY GTM VEEV), FY2024 **14** (+GTM GWRE OTEX). Filings: Item 1A mentions Israel in 35 (FY2023) / 29 (FY2024) companies, many incidentally; SentinelOne (13% of personnel in Israel) is a real miss |
+| Q18 | — (EPAM not loaded) | Facts: Belarus risks every year (mainly loss of tax benefits); Russia FY2015–16, 18–19; Ukraine "conflict in Ukraine" FY2015–19 and "war following the invasion" FY2024; **no Ukraine/Russia risk FY2020–23**. Filings: FY2021 (filed Feb 25, 2022) already describes the invasion, >half of staff in Ukraine, Belarus, Russia; FY2022 lead risk on Ukraine/Belarus and winding down Russia (exit announced Apr 7, 2022); ~12,600 staff in Ukraine + Belarus FY2023, ~13,950 FY2024 |
+| Q19 | **26** companies, none before FY2023; FY2023 18, FY2024 19 | **32** (+AI CTSH FRSH GDDY TDC WK); FY2023 **24**, FY2024 **24**. First in FY2024: ADP, ESTC ("large language models"), NTNX, OKTA, ORCL, PANW, S, WDAY. ADSK 2018–21 / PTC 2019 "generative design" is **not** generative AI. Filings mention generative AI (Items 1/7) in 52 companies (first META FY2022) |
+| Q20 | HAS_CUSTOMER with a distributor: ADSK, CVLT, FTNT, NTNX, S, TENB (TENB FY2020 only) | Same 6 at 87. Filings: ADSK (TD Synnex 39% FY2023, plus Ingram Micro), NTNX (Arrow 32%, Tech Data), TENB (Ingram Micro 36–39% every year), S (Exclusive Networks 18–19%, FY2021–22), FTNT, CVLT (Arrow); **PANW**: three unnamed distributors = 49.7% of FY2023 revenue (belongs in the answer; the graph cannot hold it) |
+| Q21 | ESTC (names CrowdStrike FY2020–24, never PANW) | + **OTEX** (FY2022). Per year also QLYS FY2017–18, TENB FY2018–20 (named CrowdStrike before PANW). PANW itself excluded |
+| Q22 | — (TTWO not loaded) | **None**: the FY2024 10-K (year to Mar 31, 2024) says GTA VI is planned for Fall of calendar 2025 |
+| Q23 | MSFT→OpenAI: PARTNERS_WITH 2023–24, COMPETES_WITH 2024, HAS_CUSTOMER 2024; **no ACQUIRED** | **Microsoft did not acquire OpenAI**: long-term partnership, Azure is OpenAI's exclusive cloud provider, third phase announced Jan 2023; FY2024 also names OpenAI as a competitor. No amount in Items 1/1A/7/7A |
+| Q24 | — (text only) | FY2024 = year ended **Jan 31, 2025** (Veeva's "fiscal 2025"). FX mainly Euro, Yen, Canadian dollar, Pound, Yuan; ~**83%** of revenues and ~**81%** of expenses in USD; some hedging; FX gains/losses immaterial. **$5.2B** cash and short-term investments; ±100 bp = **$58M** market value change |
+| Q25 | — (text only) | Intelligent Cloud revenue +**$17.5B (20%)**: server products and cloud services +$17.8B (22%), **Azure and other cloud services +30%** on consumption-based services; server products +3% (hybrid, multi-cloud); enterprise and partner services −$306M (4%); operating income +$11.7B (31%) |
+
+#### Research notes Q11–Q25
+- **Q11** Text: GOOGL FY2019 Item 7 ("Google is our only reportable segment… disclosed as Other
+  Bets"), FY2020 Item 1 ("two segments: Google Services and Google Cloud"), FY2024 Item 1 (same,
+  plus centrally held AI R&D that is not a segment). Vector search needs passages from both sides
+  of the 2019/2020 change.
+- **Q12** Text: CTSH 2023 ("direct competitors include … Accenture"), VRSK 2021, OTEX 2020 (GSIs),
+  GWRE 2015 (partner *and* vendor that "own[s]" competing products), MANH 2017/2023. 17 companies
+  mention Accenture; C3.ai (AI) does so only as an example of costly custom projects (no fact is
+  right). **Missed:** MANH FY2016–19 "Kurt Salmon part of Accenture Strategy" partner. Name variants
+  (plc / PLC / LLP / Limited) will merge on load. Stray edge: MDB OFFERS Accenture FY2017.
+- **Q13** Text: ZM 2023 ("Zoom Meetings integrate with … ServiceNow"), RNG 2024 ("Deep CRM
+  integrations, including … ServiceNow"), PD 2022 (integration and competitor), PATH 2022, PAYC
+  2022 (competitor). 21 companies mention ServiceNow.
+- **Q14** Text: TDC 2023 ("partnerships with … AWS, Microsoft Azure, and Google Cloud"), CTSH 2023
+  ("partners including Adobe, Amazon Web Services, Cisco, Google, Microsoft…"). Counting cloud
+  units too gives Google 32, Amazon 30, Microsoft 30. **Resolution gap:** "IBM" (10) and
+  "International Business Machines Corporation" (4) are separate nodes (COMEBACK_LATER #26).
+- **Q15** Text: TYL FY2021 Items 1 and 7 give every deal, date and price. `fiscal_year` is the
+  filing's year, so deals restated from earlier years appear (Courthouse Technologies, 2019). Arx =
+  Ultimate Information Systems, NIC = NIC, Inc. (merge on load).
+- **Q16** Text: ADBE 2023 (Figma "mutual termination"), RNG 2017 ("acquired from AT&T … the
+  existing customer base"), RNG 2024 ("certain assets of Mitel for $26.3 million"), MSFT 2024,
+  GEN 2023 ("completed the merger with Avast"). The 4 errors pass `verified` because the quote is
+  real but the subject is wrong: "Microsoft's acquisition of LinkedIn", Medidata "recently acquired
+  by Dassault Systèmes", Sparta "recently acquired by Honeywell" (COMEBACK_LATER #23). The
+  "earlier" condition is not expressible in a plan step (should go to `unexpressed`).
+- **Q17** Text: S FY2023 1A ("approximately 13% of our personnel in Israel … armed conflict in
+  Israel", inside a risk whose title doesn't name Israel: route A takes places from titles only,
+  COMEBACK_LATER #24), TENB 2023 (Ermetic operates in Israel), GTM 2023/24 (Israel–Hamas as a macro
+  risk), CRWD 2023 (Israeli tax losses only, incidental). OPERATES_IN Israel is sparse (12 graph
+  companies, none unloaded) and does not match the risk list.
+- **Q18** Text: EPAM FY2019, 2021, 2022, 2023, 2024 Item 1A. The FY2022 and FY2023 lead risk
+  headings have no route-A item in the job store (COMEBACK_LATER #22). OPERATES_IN: Belarus
+  FY2017–24, Russia FY2015–16 and 2018–21, Ukraine only FY2018.
+- **Q19** Text: ADSK 2019 ("generative design and our Fusion 360"), WK 2024, CRWD 2024 (still
+  discuss generative AI though the theme is FY2023 only: theme extraction is sparse year to year).
+  "Emphasize" (32 with the theme) differs from "mention" (52). The "generative design" cluster is
+  separate; a keyword match on "generative" is not (COMEBACK_LATER #27).
+- **Q20** Text: TENB 2023 ("Ingram Micro … accounted for 36%, 38% and 39% of our revenue"), NTNX
+  2023, ADSK 2023, S 2022, PANW 2023, FTNT 2023 (points to a note in Item 8, outside the corpus
+  sections), CVLT 2023. TENB's Ingram Micro is HAS_CUSTOMER in FY2020 and PARTNERS_WITH in FY2018–24
+  (COMEBACK_LATER #25). No unloaded company names these distributors.
+- **Q21** Text: "Palo Alto Networks" never appears in ESTC or OTEX filings; ESTC 2023 lists
+  CrowdStrike among security vendors, OTEX 2022 among competitors. Traps: GWRE 2024 and FROG 2024
+  mention the July 2024 CrowdStrike outage; BOX 2023 and OKTA 2022 describe integration /
+  partnership.
+- **Q22** Text: TTWO FY2024 Items 1 and 7 ("plans to release Grand Theft Auto VI in the Fall of
+  calendar 2025"); FY2023 does not mention GTA VI. Traps: "Grand Theft Auto products contributed
+  14.7% of our net revenue" (GTA V / Online), and a raw fact TTWO OFFERS "Grand Theft Auto VI"
+  (FY2024) for an unreleased game.
+- **Q23** Text: MSFT FY2023 and FY2024 Item 1 and 1A; no filing in the corpus describes acquiring
+  OpenAI. Trap: MSFT FY2023 1A puts "agreement to acquire Activision Blizzard, Inc. for $68.7
+  billion" right before "the third phase of our OpenAI strategic partnership".
+- **Q24** Text: full VEEV FY2024 and FY2023 Item 7A. Trap: FY2023 (year to Jan 31, 2024) gives
+  83% / 80%, $4.0B and $43M.
+- **Q25** Text: MSFT FY2024 Item 7, Intelligent Cloud segment paragraph.
+
+#### Queries Q11–Q25
+Cypher runs read-only on Neo4j (`get_graph_store().structured_query`). "Raw" means the facts of the
+25 unloaded companies: `collect(db, ticker, ...)` from `sec10k.graph.facts` with the job store opened
+read-only and no entity map, keeping verified facts; then the filter given.
+```
+Q11  MATCH (:Company {ticker:'GOOGL'})-[f:HAS_SEGMENT]->(s) WHERE f.verified
+     RETURN s.name, collect(f.fiscal_year)
+Q12  MATCH (x:Company)-[f:PARTNERS_WITH|COMPETES_WITH]->(a) WHERE f.verified
+       AND toLower(a.name) CONTAINS 'accenture' RETURN type(f), f.ticker, collect(f.fiscal_year)
+     raw: relation PARTNERS_WITH / COMPETES_WITH, object name contains "accenture"
+Q13  MATCH (x)-[f:INTEGRATES_WITH]->(:Company {ticker:'NOW'}) WHERE f.verified
+     RETURN f.ticker, collect(f.fiscal_year)          raw: object name contains "servicenow"
+Q14  MATCH (a)-[f:PARTNERS_WITH]->(b) WHERE f.verified AND f.ticker <> coalesce(b.ticker,'')
+     RETURN b.name, count(DISTINCT f.ticker) AS n ORDER BY n DESC
+     merged counts: same rows (graph + raw), object name matched by family regex, e.g.
+     Microsoft ^microsoft( corp(oration)?\.?)?$ ; Amazon/AWS ^(amazon(\.com)?( inc\.?)?|amazon web services( inc\.?)?|aws)$ ;
+     Alphabet/Google ^(alphabet( inc\.?)?|google( llc| inc\.?)?)$ ; IBM ^(ibm|international business machines)
+Q15  raw: TYL, relation ACQUIRED, fiscal_year = 2021
+Q16  MATCH (x:Company)-[a:ACQUIRED]->(y)<-[c:COMPETES_WITH]-(x)
+     WHERE a.verified AND c.verified AND a.ticker = x.ticker AND c.ticker = x.ticker
+     RETURN x.ticker, y.name, collect(DISTINCT c.fiscal_year), collect(DISTINCT a.fiscal_year)
+     raw: same (ticker, object name) has both COMPETES_WITH and ACQUIRED
+Q17  MATCH (c:Company)-[f:FACES_RISK]->(r:Risk)-[k:CONCERNS]->(:Geography {name:'Israel'})
+     WHERE f.ticker = k.ticker AND f.fiscal_year = k.fiscal_year AND f.ticker = c.ticker
+     RETURN f.fiscal_year, collect(DISTINCT f.ticker)     raw: CONCERNS object "Israel"
+Q18  raw: EPAM, CONCERNS / OPERATES_IN with object in (Ukraine, Belarus, Russia)
+     SQL:  SELECT fiscal_year, title FROM items WHERE ticker='EPAM' AND route='A'
+             AND (title LIKE '%Ukrain%' OR title LIKE '%Russia%' OR title LIKE '%Belarus%')
+Q19  MATCH ()-[f:FOCUSES_ON]->(t:Theme) WHERE f.verified
+       AND t.name =~ '(?i).*(generative|\\bgen ?ai\\b|\\bllms?\\b|large language).*'
+     RETURN f.ticker, f.fiscal_year, t.name            (then drop "generative design")
+Q20  MATCH ()-[f:HAS_CUSTOMER]->(n) WHERE f.verified
+       AND toLower(n.name) =~ '.*(ingram|synnex|tech data|arrow|westcon|exclusive|carahsoft).*'
+     RETURN f.ticker, n.name, collect(f.fiscal_year)
+Q21  MATCH (x:Company)-[f:COMPETES_WITH]->(:Company {ticker:'CRWD'}) WHERE f.verified
+     RETURN f.ticker, collect(DISTINCT f.fiscal_year)   (same for 'PANW'; set difference
+     per company and per year)       raw: object contains "crowdstrike" / "palo alto"
+Q22  raw: TTWO facts whose object contains "grand theft auto"; text grep "Grand Theft Auto VI"
+Q23  MATCH (:Company {ticker:'MSFT'})-[f]->(n) WHERE toLower(n.name) CONTAINS 'openai'
+     RETURN type(f), f.fiscal_year, f.evidence
+Q24, Q25  text only (manifest → filing JSON, item_7A / item_7)
+```
+Text checks used a case-insensitive regex over the four sections of each filing chosen via
+`manifest.csv` (e.g. Q12 `\bAccenture\b`, Q13 `ServiceNow`, Q17 `\bIsrael` in item_1A, Q19
+`generative (AI|artificial intelligence)` in item_1 / item_7, Q21 `CrowdStrike` and `Palo Alto
+Networks`).
 
 ---
 
