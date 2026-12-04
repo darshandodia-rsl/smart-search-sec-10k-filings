@@ -41,9 +41,11 @@ from sec10k.retrieval.text_to_cypher import CypherResult
 from sec10k.retrieval.vector_search import Hit
 
 MAX_ANSWER_TOKENS = 3000   # answer limit; for gpt-oss this includes its thinking tokens
+MIN_ANSWER_TOKENS = 1500   # below this, passages are dropped so the answer has room (see answer)
 TPM_MARGIN = 300           # room left under a backend's tokens-per-minute limit for estimate error
 CONTEXT_TOKENS = 5000      # target size of all sources together
-GRAPH_TOKENS = 1800        # most of the context graph facts may take
+GRAPH_TOKENS = 1800        # most of the context graph facts and year lines may take together
+YEAR_TOKENS = 900          # most of that the year lines may take, so facts always keep the rest
 CYPHER_TOKENS = 700        # most of the context computed rows may take
 CYPHER_ROWS = 30           # most computed rows shown
 PASSAGES = 5               # filing passages retrieved
@@ -99,7 +101,9 @@ class HybridAnswer:
 
     `route`: short notes on which retrieval paths ran and with which filters. `tokens`: per
     LLM call (plan, cypher, answer) as (input, output, from cache). `checks`: what the free
-    claim check (`claim_check.py`) found in the answer against its own sources.
+    claim check (`claim_check.py`) found in the answer against its own sources. `passages`:
+    the filing passages the model was given (P1, P2, ... in order), without any dropped to
+    leave the answer room.
     """
     question: str
     text: str
@@ -125,20 +129,36 @@ def _graph_coverage() -> int:
         "MATCH ()-[r:FACES_RISK]->() RETURN count(DISTINCT r.ticker) AS n")[0]["n"]
 
 
-def _graph_sources(plan: QueryPlan, g: GraphResult) -> list[Source]:
-    """Graph facts as numbered lines, best supported first, within GRAPH_TOKENS."""
+def _graph_sources(plan: QueryPlan, g: GraphResult, budget: int = GRAPH_TOKENS) -> list[Source]:
+    """Graph facts as numbered lines, best supported first, within `budget` tokens.
+
+    `budget` is GRAPH_TOKENS minus what the year lines already take, so facts and year
+    lines together stay inside the graph's share of the context.
+    """
     out: list[Source] = []
     used = 0
     if g.mode == "ranked":
         for r in g.ranked:
             ex = r["examples"][0] if r["examples"] else None
             quote = f' e.g. "{ex["ev"]}" ({ex["citation"]})' if ex else ""
-            line = (f"{r['name']}: stated by {r['n_companies']} companies "
-                    f"({', '.join(r['companies'])}); {r['n_wordings']} wordings{quote}")
-            if used + _tokens(line) > GRAPH_TOKENS:
+            if g.rank_counts:  # counted per value: the objects it names, e.g. its competitors
+                line = (f"{r['name']}: {g.rank_counts} has {r['n_companies']} different values "
+                        f"({', '.join(r['companies'])}){quote}")
+            else:
+                line = (f"{r['name']}: stated by {r['n_companies']} companies "
+                        f"({', '.join(r['companies'])}); {r['n_wordings']} wordings{quote}")
+            if used + _tokens(line) > budget:
                 break
             out.append(Source(f"G{len(out) + 1}", "graph", line))
             used += _tokens(line)
+        # As for facts below: say plainly, as a citeable line, that the ranking was cut.
+        if g.n_groups_total > len(out):
+            shown = f"G1–G{len(out)}" if len(out) > 1 else ("G1" if out else "none")
+            unit = f"different values of {g.rank_counts}" if g.rank_counts else "companies"
+            out.append(Source(f"G{len(out) + 1}", "graph_note",
+                              f"Shown above: the top {len(out)} values ({shown}), ranked by number of "
+                              f"{unit}. Not shown: {g.n_groups_total - len(out)} more values with "
+                              f"as many or fewer ({g.n_groups_total} in total)"))
         return out
     for grp in g.groups:
         quotes = "; ".join(f'"{e.quote}" ({e.citation})' for e in grp.evidence)
@@ -153,7 +173,7 @@ def _graph_sources(plan: QueryPlan, g: GraphResult) -> list[Source]:
             # The sentences name every matched node, so the "?x=…" label is left out to save room.
             parts = [_link_sentence(plan, grp, i, link) for i, link in sorted(grp.links.items())]
             line = f"{' | '.join(parts)}{matched} | {quotes}"
-        if used + _tokens(line) > GRAPH_TOKENS:
+        if used + _tokens(line) > budget:
             break
         kind = "graph_reverse" if grp.directions == {"reverse"} else "graph"
         out.append(Source(f"G{len(out) + 1}", kind, line))
@@ -162,12 +182,17 @@ def _graph_sources(plan: QueryPlan, g: GraphResult) -> list[Source]:
     # model otherwise presents the shown part as complete. The keys and counts are written
     # out, so the model never has to count the shown lines itself.
     asked = [s.key for s in out if s.kind == "graph"]
+    at_least = "at least " if g.truncated else ""
     if g.n_as_asked_total > len(asked):
         shown = f"{asked[0]}–{asked[-1]}" if len(asked) > 1 else (asked[0] if asked else "none")
         out.append(Source(f"G{len(out) + 1}", "graph_note",
                           f"Shown above in the direction asked: {len(asked)} results ({shown}). "
-                          f"Not shown: {g.n_as_asked_total - len(asked)} more results that also "
-                          f"match the pattern ({g.n_as_asked_total} in total)"))
+                          f"Not shown: {at_least}{g.n_as_asked_total - len(asked)} more results that "
+                          f"also match the pattern ({at_least}{g.n_as_asked_total} in total)"))
+    if g.truncated:  # the totals above and the year counts come from a cut set of rows
+        out.append(Source(f"G{len(out) + 1}", "graph_note",
+                          f"The graph query reached its limit of {graph_search.MAX_ROWS:,} rows, so "
+                          "every total and year count given here is a lower bound, not complete"))
     return out
 
 
@@ -227,7 +252,7 @@ def graph_header(plan: QueryPlan, g: GraphResult, shown: int, coverage: int) -> 
     Telling the model "showing 27 of 63" keeps it from presenting a cut list as complete.
     """
     pattern = "; ".join(f"{s.subject} {'|'.join(s.relations)} {s.object}" for s in plan.steps)
-    total = len(g.ranked) if g.mode == "ranked" else g.n_groups_total
+    total = f"at least {g.n_groups_total}" if g.truncated else g.n_groups_total
     links = ("; each link of the pattern has its own filing years and filers, and the years of "
              "one link never apply to another") if len(plan.steps) > 1 else ""
     if any(s.both_ways for s in plan.steps):
@@ -238,12 +263,14 @@ def graph_header(plan: QueryPlan, g: GraphResult, shown: int, coverage: int) -> 
 
 
 def _year_sources(plan: QueryPlan, g: GraphResult, coverage: int) -> list[Source]:
-    """One line per fiscal year: the count, the full list (up to 15 names) and what changed.
+    """One line per fiscal year: the count, the list (up to 15 names) and what changed.
 
-    Every year gets its own complete list, so the model never rebuilds a year's list from
-    the changes. When the counted unknown is the filing company itself ("which companies
-    describe AI as a risk"), the count says "of the N companies in the graph", so totals
-    are never read as out of all 130 companies.
+    Every year gets its own list, so the model never rebuilds a year's list from the changes.
+    When the counted unknown is the filing company itself ("which companies describe AI as a
+    risk"), the count says "of the N companies in the graph", so totals are never read as
+    out of all 130 companies. The lines stay within YEAR_TOKENS, so graph facts always keep
+    room: with many years or names, each year lists fewer names (15, 10, 6, 3, none) and at
+    last the changes give counts only. The per-year counts are always exact.
     """
     terms = [t for s in plan.steps for t in (s.subject, s.object) if t.startswith("?")]
     focus = terms[0] if terms else None
@@ -251,11 +278,26 @@ def _year_sources(plan: QueryPlan, g: GraphResult, coverage: int) -> list[Source
         and "Company" in plan.var_types.get(focus, [])
     denom = f" of the {coverage} companies in the graph" if filers else ""
     changes = {c.split(":", 1)[0]: c.split(";", 1)[1].strip() for c in g.changes if ";" in c}
-    lines = []
-    for y, names in g.by_year.items():
-        listed = ", ".join(names[:15]) + (f" and {len(names) - 15} more" if len(names) > 15 else "")
-        change = changes.get(f"FY{y}", "no change" if lines else "first year shown")
-        lines.append(f"FY{y}: {len(names)}{denom}: {listed} ({change})")
+
+    def build(k: int, named_changes: bool) -> list[str]:
+        lines, prev = [], None
+        for y, names in g.by_year.items():
+            listed = (", ".join(names[:k]) + (f" and {len(names) - k} more" if len(names) > k else "")
+                      if k else "names not listed for lack of room")
+            if named_changes:
+                change = changes.get(f"FY{y}", "no change" if lines else "first year shown")
+            elif prev is None:
+                change = "first year shown"
+            else:
+                change = f"{len(set(names) - prev)} added, {len(prev - set(names))} dropped"
+            lines.append(f"FY{y}: {len(names)}{denom}: {listed} ({change})")
+            prev = set(names)
+        return lines
+
+    for k, named in ((15, True), (10, True), (6, True), (3, True), (0, True), (0, False)):
+        lines = build(k, named)
+        if sum(_tokens(line) for line in lines) <= YEAR_TOKENS:
+            break
     return [Source(f"Y{i}", "year", line) for i, line in enumerate(lines, 1)]
 
 
@@ -358,12 +400,30 @@ def _outside(text: str, plan: QueryPlan, g: GraphResult, tickers: list[str]) -> 
     known = set(tickers)
     for grp in g.groups:
         known |= grp.stated_by | {n.ticker for n in grp.nodes.values() if n.ticker}
-    names = [n.lower() for e in plan.entities if e.linked for n in (e.text, e.name) if n]
+    names = _name_patterns(plan)
     hits = vector_search.search(text, OUTSIDE_FETCH, None, plan.year_from, plan.year_to,
                                 plan.sections or None, per_company=1)
     keep = [h for h in hits if h.ticker not in known
-            and (not names or any(n in h.text.lower() for n in names))]
+            and (not names or any(p.search(h.text) for p in names))]
     return keep[:OUTSIDE_PASSAGES]
+
+
+def _name_patterns(plan: QueryPlan) -> list[re.Pattern]:
+    """Patterns finding the question's linked entities in passage text, as whole words.
+
+    A corpus company is found by its short name as filings write it ("CrowdStrike", in title
+    case or capitals, so "Box" the company is not "box" the word) or as the question wrote it
+    ("CRWD"); any other entity by its question text or graph name, in any case.
+    """
+    out: list[re.Pattern] = []
+    for e in plan.entities:
+        if not e.linked:
+            continue
+        if e.label == "Company" and e.ticker and (pat := claim_check.company_pattern(e.ticker)):
+            out += [pat, re.compile(rf"(?<!\w){re.escape(e.text)}(?!\w)")]
+        else:
+            out += [re.compile(rf"(?<!\w){re.escape(n)}(?!\w)", re.I) for n in {e.text, e.name} if n]
+    return out
 
 
 def build_prompt(question: str, sources: list[Source], graph_title: str) -> str:
@@ -400,7 +460,7 @@ def answer(question: str, backend: str | None = None, query_text: str = "topic")
     `query_text`: what vector search embeds, the full question or the plan's topic.
     If no source is found, the answer LLM is not called.
     """
-    from sec10k.extract.llm_extract import call_cached
+    from sec10k.extract.llm_extract import call_cached, drop_cached
     from sec10k.llm.providers import get_llm
 
     t0 = time.time()
@@ -431,7 +491,9 @@ def answer(question: str, backend: str | None = None, query_text: str = "topic")
                      + (f": {', '.join(h.ticker for h in outside)}" if outside else ""))
 
     coverage = _graph_coverage()
-    sources = _graph_sources(plan, g) + _year_sources(plan, g, coverage) + _cypher_sources(cypher)
+    years = _year_sources(plan, g, coverage)
+    budget = GRAPH_TOKENS - sum(_tokens(s.text) for s in years)
+    sources = _graph_sources(plan, g, budget) + years + _cypher_sources(cypher)
     qvec = get_embed_model().get_query_embedding(text) if hits or outside else None
     for i, (h, kind) in enumerate([(h, "passage") for h in hits]
                                   + [(h, "passage_outside") for h in outside], 1):
@@ -442,19 +504,37 @@ def answer(question: str, backend: str | None = None, query_text: str = "topic")
         return HybridAnswer(question, "No relevant facts or passages were found.", plan, g, cypher,
                             hits + outside, sources, route, tokens, time.time() - t0)
     shown = sum(s.kind in ("graph", "graph_reverse") for s in sources)  # facts, not the note
-    prompt = build_prompt(question, sources, graph_header(plan, g, shown, coverage))
+    header = graph_header(plan, g, shown, coverage)
+    prompt = build_prompt(question, sources, header)
     if _tokens(prompt) > CONTEXT_TOKENS + 800:
         route.append(f"context ~{_tokens(prompt):,} tokens (over the {CONTEXT_TOKENS:,} target)")
     llm = get_llm(backend)
+    # A long context leaves the answer too little room under the tokens-per-minute limit, so
+    # it would be cut off. Passages are the least specific sources: drop them from the end.
+    n_dropped = 0
+    while _answer_limit(llm, prompt) < MIN_ANSWER_TOKENS and any(s.kind.startswith("passage") for s in sources):
+        last = max(i for i, s in enumerate(sources) if s.kind.startswith("passage"))
+        sources.pop(last)
+        n_dropped += 1
+        prompt = build_prompt(question, sources, header)
+    if n_dropped:
+        route.append(f"context: {n_dropped} passages dropped to leave the answer "
+                     f"{_answer_limit(llm, prompt):,} tokens")
     res = call_cached(llm, SYSTEM_PROMPT, prompt, _answer_limit(llm, prompt))
     r = res.response
     tokens["answer"] = (r.input_tokens, r.output_tokens, res.cached)
     if r.finish_reason == "length":
-        route.append(f"answer cut off: it reached the {r.output_tokens:,}-token answer limit")
+        # Not kept in the cache: the cache key ignores the limit, so a kept cut-off answer would
+        # come back even after the limit is raised. Asking again costs a new call.
+        drop_cached(llm, SYSTEM_PROMPT, prompt)
+        route.append(f"answer cut off: it reached the {r.output_tokens:,}-token answer limit "
+                     "(not cached)")
     text = r.text.strip()
     checks = claim_check.check(text, {s.key: s.text for s in sources}, claim_check.plan_topics(plan))
     route.append(f"claim check: {claim_check.summary(checks)}")
-    return HybridAnswer(question, text, plan, g, cypher, hits + outside, sources, route,
+    # Only the passages the model was given: any dropped above were the last ones.
+    kept = (hits + outside)[:sum(s.kind.startswith("passage") for s in sources)]
+    return HybridAnswer(question, text, plan, g, cypher, kept, sources, route,
                         tokens, time.time() - t0, checks)
 
 

@@ -33,6 +33,7 @@ class ProviderLLM(CustomLLM):
     backend: str | None = None
     max_tokens: int = 1500
     _last: tuple[LLMResponse, bool] | None = PrivateAttr(default=None)
+    _last_prompt: str | None = PrivateAttr(default=None)
 
     @property
     def metadata(self) -> LLMMetadata:
@@ -50,8 +51,18 @@ class ProviderLLM(CustomLLM):
         """Answer `prompt` through our provider and cache, and return it in LlamaIndex's format."""
         from sec10k.extract.llm_extract import call_cached
         res = call_cached(get_llm(self.backend), None, prompt, self.max_tokens)
-        self._last = (res.response, res.cached)
+        self._last, self._last_prompt = (res.response, res.cached), prompt
         return CompletionResponse(text=res.response.text)
+
+    def drop_last(self) -> None:
+        """Remove the most recent answer from the disk cache, so asking again really calls the LLM.
+
+        For callers that find the answer unusable (a refused or failing query, a cut-off reply):
+        kept, it would be replayed every time the same prompt is sent.
+        """
+        from sec10k.extract.llm_extract import drop_cached
+        if self._last_prompt is not None:
+            drop_cached(get_llm(self.backend), None, self._last_prompt)
 
     @llm_completion_callback()
     def stream_complete(self, prompt: str, formatted: bool = False, **kwargs: Any) -> CompletionResponseGen:

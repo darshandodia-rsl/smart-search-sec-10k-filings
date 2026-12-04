@@ -57,6 +57,9 @@ TOPIC_TYPES = ("Risk", "Theme")
 # score alone.
 VECTOR_MIN_SCORE = 0.70
 VECTOR_MIN_LEAD = 0.10
+# Corpus tickers that are also ordinary words. Written alone they link to the company only
+# when the question marks them as a Company: "AI" in a step is usually the topic, not C3.ai.
+WORD_TICKERS = {"AI", "NOW", "S", "U", "YOU", "NET", "PATH"}
 
 
 # --------------------------------------------------------------------------------------
@@ -141,8 +144,12 @@ class QueryPlan:
 
     @property
     def tickers(self) -> list[str]:
-        """Tickers of all corpus companies named in the question, on either side of a step."""
-        return [e.ticker for e in self.entities if e.ticker and e.label == "Company"]
+        """Tickers of all corpus companies named in the question, on either side of a step.
+
+        Each company once, even when the question names it twice ("Microsoft (MSFT)"): the
+        passage search gives a list of several companies a lower per-company cap.
+        """
+        return list(dict.fromkeys(e.ticker for e in self.entities if e.ticker and e.label == "Company"))
 
     @property
     def filer_tickers(self) -> list[str]:
@@ -156,7 +163,8 @@ class QueryPlan:
         if not self.steps:
             return self.tickers
         subjects = {s.subject for s in self.steps}
-        return [e.ticker for e in self.entities if e.ticker and e.label == "Company" and e.text in subjects]
+        return list(dict.fromkeys(e.ticker for e in self.entities
+                                  if e.ticker and e.label == "Company" and e.text in subjects))
 
 
 # --------------------------------------------------------------------------------------
@@ -211,8 +219,9 @@ class Linker:
                 e.id, e.name, e.label, e.method = gid, geography_name(text), "Geography", "geography"
                 return e
             return self._vector(e)
-        if text.strip() in self.corpus_nodes:                      # a ticker written in capitals
-            return self._corpus(e, text.strip(), "ticker")
+        t = text.strip()
+        if t in self.corpus_nodes and (type_ == "Company" or t not in WORD_TICKERS):  # a ticker in capitals
+            return self._corpus(e, t, "ticker")
         if key in self.aliases and self.aliases[key] in self.corpus_nodes:
             ticker = self.aliases[key]
             if type_ != "Product":
@@ -311,29 +320,38 @@ def check_steps(raw_steps: list[dict], entities: list[LinkedEntity],
             return {e.type}
         return set(all_types)
 
-    steps = []
-    for s in raw_steps:
-        subj, obj = str(s.get("subject", "")).strip(), str(s.get("object", "")).strip()
-        rels = s.get("relation") or []
-        rels = [rels] if isinstance(rels, str) else list(rels)
-        unknown = [r for r in rels if r not in RELATION_TYPES]
-        if unknown:
-            warnings.append(f"step {subj} -{unknown}-> {obj}: relation not in schema, dropped")
-        kept, subj_fit, obj_fit = [], set(), set()
-        for r in (r for r in rels if r in RELATION_TYPES):
-            fits = _allowed(types_of(subj), r, types_of(obj))
-            if fits:
-                kept.append(r)
-                subj_fit |= {t[0] for t in fits}
-                obj_fit |= {t[2] for t in fits}
-            else:
-                warnings.append(f"step {subj} -{r}-> {obj}: types do not fit the schema, dropped")
-        if not kept:
-            continue
-        for term, fit in ((subj, subj_fit), (obj, obj_fit)):
-            if term.startswith("?"):
-                var_types[term] &= fit
-        steps.append(Step(subj, kept, obj, bool(s.get("both_ways")) and set(kept) <= SYMMETRIC))
+    # A later step can narrow a variable's types after an earlier step was checked, so the
+    # pass repeats until no type changes (types only shrink, so this ends). Warnings come
+    # from the last pass only.
+    while True:
+        before = {v: set(t) for v, t in var_types.items()}
+        steps, notes = [], []
+        for s in raw_steps:
+            subj, obj = str(s.get("subject", "")).strip(), str(s.get("object", "")).strip()
+            rels = s.get("relation") or []
+            rels = [rels] if isinstance(rels, str) else list(rels)
+            unknown = [r for r in rels if r not in RELATION_TYPES]
+            if unknown:
+                notes.append(f"step {subj} -{unknown}-> {obj}: relation not in schema, dropped")
+            kept, subj_fit, obj_fit = [], set(), set()
+            for r in (r for r in rels if r in RELATION_TYPES):
+                fits = _allowed(types_of(subj), r, types_of(obj))
+                if fits:
+                    kept.append(r)
+                    subj_fit |= {t[0] for t in fits}
+                    obj_fit |= {t[2] for t in fits}
+                else:
+                    notes.append(f"step {subj} -{r}-> {obj}: types do not fit the schema, dropped")
+            if not kept:
+                notes.append(f"step {subj} -{rels}-> {obj}: no relation fits, step dropped")
+                continue
+            for term, fit in ((subj, subj_fit), (obj, obj_fit)):
+                if term.startswith("?"):
+                    var_types[term] &= fit
+            steps.append(Step(subj, kept, obj, bool(s.get("both_ways")) and set(kept) <= SYMMETRIC))
+        if var_types == before:
+            break
+    warnings.extend(notes)
     used = {t for s in steps for t in (s.subject, s.object) if t.startswith("?")}
     return steps, {v: sorted(t) for v, t in var_types.items() if v in used}
 
@@ -355,13 +373,16 @@ def derive_qtype(steps: list[Step], compare_years: bool) -> str:
     return "cross_company" if steps[0].is_var(steps[0].subject) else "relationship"
 
 
-# Words that exclude something ("outside the U.S.", "except Microsoft"). Pattern steps can
-# only say what must be there, so a question with one of these gets a warning.
 # Relations either company may state about the other; matched in both directions by graph
-# search, and oriented by the plan's "stated_by" (see `orient_symmetric`).
+# search, and checked against the plan's "stated_by" (see `orient_symmetric`).
 SYMMETRIC = {"COMPETES_WITH", "PARTNERS_WITH"}
 
-_NEGATION = re.compile(r"\b(outside|except|excluding|other than|not|never|without|non-)", re.I)
+# Words that exclude something ("outside the U.S.", "except Microsoft"). Pattern steps can
+# only say what must be there, so a question with one of these gets a warning. Short forms
+# ("don't", "haven't") count too. "not only"
+# and "non-GAAP" exclude nothing and are not matched.
+_NEGATION = re.compile(r"\b(outside|except|excluding|other than|not(?!\s+only\b)|never|without|with no)\b"
+                       r"|n['’]t\b|\bnon-(?!gaap\b)", re.I)
 # An "unexpressed" condition that is only a year limit: "by 2024", "since 2020", "in FY2023",
 # "2019-2021". Group 1 is the word before the year, groups 2 / 3 the years.
 _YEAR_ONLY = re.compile(
@@ -376,36 +397,39 @@ def year_only_limit(text: str) -> tuple[int | None, int | None] | None:
     The query LLM sometimes puts such limits in "unexpressed" although the years filter
     handles them; this lets the plan move them there instead of sending the question to
     text-to-Cypher. "by 2024" -> (None, 2024), "since 2020" -> (2020, None), "in 2023" ->
-    (2023, 2023), "2019-2021" -> (2019, 2021).
+    (2023, 2023), "2019-2021" and "between 2021 and 2019" -> (2019, 2021). "before" and "after"
+    leave the year itself out: "before 2020" -> (None, 2019), "after 2020" -> (2021, None).
     """
     m = _YEAR_ONLY.match(text)
     if not m:
         return None
     word, a, b = (m.group(1) or "").lower(), int(m.group(2)), m.group(3)
-    if b:
-        return a, int(b)
-    if word in ("by", "until", "till", "through", "before", "as of"):
+    if b:  # "between 2024 and 2019" is the same range as "2019-2024"
+        return min(a, int(b)), max(a, int(b))
+    if word == "before":
+        return None, a - 1
+    if word == "after":
+        return a + 1, None
+    if word in ("by", "until", "till", "through", "as of"):
         return None, a
-    if word in ("since", "from", "after"):
+    if word in ("since", "from"):
         return a, None
     return a, a
 
 
 def orient_symmetric(raw_steps: list[dict], warnings: list[str]) -> list[dict]:
-    """Point every COMPETES_WITH / PARTNERS_WITH step from the side whose 10-K states it.
+    """Check the direction of every COMPETES_WITH / PARTNERS_WITH step; steps are never reversed.
 
     Facts are written from the filer's point of view, so the subject of a step is the
     company making the statement. For these two relations either side may state it, and
     "Palo Alto Networks' competitors" (the ones PANW names) differs from "companies that
-    name Palo Alto Networks". The query LLM says which side states it in "stated_by" (an
-    end of the step); this function makes that end the subject, so the direction follows
-    from that one explicit answer rather than from the order the LLM wrote the step in.
-
-    The order the step is written in is a second signal (its subject should be the stating
-    side). When "stated_by" names the object, the two signals disagree and either may be
-    the wrong one, so the step is kept as written and marked `both_ways`: statements in
-    either direction count as answers, each still labelled with who named whom.
-    A missing or unknown "stated_by" leaves the step as written, with a warning.
+    name Palo Alto Networks". Two signals say which side states it: the order the LLM wrote
+    the step in (its subject) and its explicit "stated_by" (an end of the step).
+    - "stated_by" is the subject: the signals agree, and the step is used as written.
+    - "stated_by" is the object: they disagree and either may be wrong, so the step is kept
+      as written and marked `both_ways`: statements in either direction count as answers,
+      each still labelled with who named whom.
+    - "stated_by" missing or unknown: the step is kept as written, with a warning.
     """
     out = []
     for s in raw_steps:
@@ -436,7 +460,9 @@ def split_places(raw_steps: list[dict], entities: list[LinkedEntity], linker: Li
     this itself, but does not do it reliably, so it is enforced here. When the model did
     write its own step about the topic ("China-related risks" CONCERNS China), the topic is
     renamed to the variable there too and the step, now a duplicate, is dropped; left as it
-    was, it would share no variable with the rest of the pattern.
+    was, it would share no variable with the rest of the pattern. A topic used in several
+    steps ("which China-related risks do PANW and CRWD both mention") gets one variable and
+    one set of place steps, so all those steps stay tied to the same risk.
     """
     by_text = {e.text: e for e in entities}
     renamed: dict[str, str] = {}
@@ -450,6 +476,9 @@ def split_places(raw_steps: list[dict], entities: list[LinkedEntity], linker: Li
         places = linker.places_in(term) if (e and e.method == "topic" and "FACES_RISK" in rels) else []
         out.append(s)
         if not places:
+            continue
+        if term in renamed:  # the same topic in another step ("both mention"): same variable
+            s["object"] = renamed[term]
             continue
         var = f"?risk_place{i}"
         s["object"] = var
@@ -495,6 +524,51 @@ def _alternatives(raw_alt, text: str) -> list[str]:
     return out[:MAX_ALTERNATIVES]
 
 
+def _step_type(relations: list[str], side: int) -> str | None:
+    """The node type a step's relations imply for one end (0 = subject, 2 = object), or None.
+
+    Used for names the LLM wrote in a step without listing them as entities. When every
+    relation allows only risks / themes there ("?x FACES_RISK cybersecurity attacks"), the
+    name is a topic; when they allow one type only (CONCERNS -> Geography), it is that type.
+    Otherwise the type stays open.
+    """
+    types = {t[side] for t in VALIDATION_SCHEMA if t[1] in relations}
+    if len(types) == 1:
+        return next(iter(types))
+    if types and types <= set(TOPIC_TYPES):
+        return "Risk" if "Risk" in types else next(iter(types))
+    return None
+
+
+def _clean_shapes(raw: dict) -> dict:
+    """A copy of the LLM's reading with every key in the shape `build_plan` expects.
+
+    Valid JSON can still have the wrong shape ("years": 2023, "sections": "item_7", a step
+    that is a string). Entities and steps that are not objects are left out, `years` that is
+    not an object counts as not stated, a single section string becomes a one-item list and a
+    `rank_by` that is not a string is ignored, so a malformed reading gives a weaker plan
+    instead of a crash. An entity "type" and a step "relation" keep only text values, and
+    "compare_years" is true only for true or the word "true" ("false" in quotes is false).
+    """
+    def objects(v) -> list[dict]:
+        return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+    def texts(v) -> list[str]:
+        return [v] if isinstance(v, str) else [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
+
+    out = dict(raw)
+    out["entities"] = [{**e, "type": e.get("type") if isinstance(e.get("type"), str) else None}
+                       for e in objects(raw.get("entities"))]
+    out["steps"] = [{**s, "relation": texts(s.get("relation"))} for s in objects(raw.get("steps"))]
+    cy = raw.get("compare_years")
+    out["compare_years"] = cy is True or (isinstance(cy, str) and cy.strip().lower() == "true")
+    out["years"] = raw.get("years") if isinstance(raw.get("years"), dict) else {}
+    sections = raw.get("sections")
+    out["sections"] = texts(sections)
+    out["rank_by"] = raw.get("rank_by") if isinstance(raw.get("rank_by"), str) else None
+    return out
+
+
 def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryPlan:
     """Turn the structured reading of a question (`raw`, a dict) into a checked QueryPlan.
 
@@ -504,9 +578,10 @@ def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryP
     """
     linker = linker or Linker()
     warnings: list[str] = []
+    raw = _clean_shapes(raw)
 
     entities = []
-    for item in raw.get("entities") or []:
+    for item in raw["entities"]:
         text = str(item.get("text", "")).strip()
         if not text:
             continue
@@ -518,18 +593,23 @@ def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryP
             note = f"; closest: {', '.join(e.candidates)}" if e.candidates else ""
             warnings.append(f"'{text}' not linked to a graph node{note}")
         entities.append(e)
-    # Names used in steps but not listed as entities are linked too.
-    for s in raw.get("steps") or []:
-        for term in (s.get("subject"), s.get("object")):
+    # Names used in steps but not listed as entities are linked too, with the type their place
+    # in the step implies, so a risk named only in a step is still searched as a topic.
+    for s in raw["steps"]:
+        for side, term in ((0, s.get("subject")), (2, s.get("object"))):
             term = str(term or "").strip()
             if term and not term.startswith("?") and term not in {e.text for e in entities}:
-                entities.append(linker.link(term))
+                e = linker.link(term, _step_type(s["relation"], side))
+                if not e.linked and e.method != "topic":
+                    note = f"; closest: {', '.join(e.candidates)}" if e.candidates else ""
+                    warnings.append(f"'{term}' (named only in a step) not linked to a graph node{note}")
+                entities.append(e)
 
-    raw_steps = orient_symmetric(raw.get("steps") or [], warnings)
+    raw_steps = orient_symmetric(raw["steps"], warnings)
     raw_steps = split_places(raw_steps, entities, linker, warnings)
     steps, var_types = check_steps(raw_steps, entities, warnings)
 
-    years = raw.get("years") or {}
+    years = raw["years"]
     y_from, y_to = _year(years.get("from")), _year(years.get("to"))
     if y_from and y_to and y_from > y_to:
         y_from, y_to = y_to, y_from
@@ -541,8 +621,8 @@ def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryP
     if y_to:
         y_to = min(max(y_to, FIRST_YEAR), LAST_YEAR)
 
-    sections = [s for s in raw.get("sections") or [] if s in SECTIONS]
-    if len(sections) < len(raw.get("sections") or []):
+    sections = [s for s in raw["sections"] if s in SECTIONS]
+    if len(sections) < len(raw["sections"]):
         warnings.append(f"unknown sections dropped: {[s for s in raw['sections'] if s not in SECTIONS]}")
 
     compare = bool(raw.get("compare_years"))
@@ -552,7 +632,7 @@ def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryP
         warnings.append(f"the question excludes something ('{neg.group(0)}'); the plan cannot "
                         "express exclusions, so results ignore that part")
 
-    rank_by = raw.get("rank_by") or None
+    rank_by = raw["rank_by"] or None
     if rank_by and rank_by not in var_types:
         warnings.append(f"rank_by {rank_by!r} is not a variable of the steps, ignored")
         rank_by = None
@@ -563,6 +643,10 @@ def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryP
         # A year limit is the years filter's job, not text-to-Cypher's. Used only when the
         # plan has no years yet; otherwise the plan's own years stand.
         if not (y_from or y_to):
+            outside = [y for y in limit if y and not FIRST_YEAR <= y <= LAST_YEAR]
+            if outside:
+                warnings.append(f"year limit '{unexpressed}' reaches outside {FIRST_YEAR}-{LAST_YEAR}; "
+                                f"clipped to the years the corpus has")
             y_from, y_to = (min(max(y, FIRST_YEAR), LAST_YEAR) if y else None for y in limit)
         warnings.append(f"'{unexpressed}' is a year limit: handled by the years filter "
                         f"(years {y_from or '…'}–{y_to or '…'})")
@@ -697,8 +781,8 @@ def parse(question: str, backend: str | None = None) -> Parsed:
     """Ask the LLM to read `question` and return its JSON reading (cached per question).
 
     The same question on the same backend, model and prompt is answered from the disk cache
-    at no token cost. An answer that is not valid JSON is not kept in the cache, so the next
-    call asks again; `raw` is None in that case.
+    at no token cost. An answer that is not a JSON object (invalid JSON, or valid JSON such as
+    a list) is not kept in the cache, so the next call asks again; `raw` is None in that case.
     """
     from sec10k.extract.llm_extract import call_cached, drop_cached
     from sec10k.llm.providers import get_llm
@@ -706,10 +790,11 @@ def parse(question: str, backend: str | None = None) -> Parsed:
     llm = get_llm(backend)
     system, prompt = system_prompt(), f"Question: {question.strip()}"
     res = call_cached(llm, system, prompt, MAX_PARSE_TOKENS)
-    if res.data is None:
+    data = res.data if isinstance(res.data, dict) else None
+    if data is None:
         drop_cached(llm, system, prompt)
     r = res.response
-    return Parsed(res.data, r.input_tokens, r.output_tokens, res.cached, r.backend, r.model)
+    return Parsed(data, r.input_tokens, r.output_tokens, res.cached, r.backend, r.model)
 
 
 def understand(question: str, backend: str | None = None, linker: Linker | None = None) -> tuple[QueryPlan, Parsed]:

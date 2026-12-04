@@ -73,11 +73,16 @@ class Node:
 
 @dataclass
 class Evidence:
-    """One supporting quote and where it comes from, e.g. "PANW FY2024, Item 1 Business"."""
+    """One supporting quote and where it comes from, e.g. "PANW FY2024, Item 1 Business".
+
+    `step` is the pattern step (link) the quote supports, so every link of a multi-step
+    fact can keep a quote of its own.
+    """
     citation: str
     quote: str
     chunk_id: str
     fiscal_year: int
+    step: int = 0
 
 
 @dataclass
@@ -128,9 +133,12 @@ class GraphResult:
     `mode`: facts, by_year, ranked or none (no steps: nothing to look up in the graph).
     `groups`: answer candidates, best supported first. `by_year`: fiscal year -> names of the
     focus variable's values (by_year mode). `changes`: one line per year saying what was added
-    and dropped. `ranked`: rows of a ranked query. `cypher` / `params`: the query that ran,
-    for checking by hand. `n_groups_total`: groups before the MAX_GROUPS cut;
-    `n_as_asked_total`: those with at least one fact in the direction asked.
+    and dropped. `ranked`: rows of a ranked query; `rank_counts` says what its counts count:
+    "" for filing companies, else the step counted per value (e.g. "COMPETES_WITH ?y"). `cypher` / `params`: the query that ran,
+    for checking by hand. `n_groups_total`: groups before the MAX_GROUPS cut (ranked mode:
+    ranked values before the TOP_RANKED cut);
+    `n_as_asked_total`: those with at least one fact in the direction asked. `truncated`: the
+    facts query hit MAX_ROWS, so the totals and year counts are lower bounds.
     """
     plan: QueryPlan
     mode: str
@@ -138,6 +146,7 @@ class GraphResult:
     by_year: dict[int, list[str]] = field(default_factory=dict)
     changes: list[str] = field(default_factory=list)
     ranked: list[dict] = field(default_factory=list)
+    rank_counts: str = ""
     cypher: str = ""
     params: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
@@ -145,6 +154,7 @@ class GraphResult:
     dropped_unverified: int = 0
     n_groups_total: int = 0
     n_as_asked_total: int = 0
+    truncated: bool = False
 
 
 # --------------------------------------------------------------------------------------
@@ -269,13 +279,13 @@ def compile_plan(plan: QueryPlan, store, warnings: list[str]) -> _Compiled:
         labelled.add(v)
         return f"({v})"
 
-    touching: dict[str, list[str]] = {}   # variable -> relationship variables using it
+    touching: dict[str, list[tuple[str, str]]] = {}   # variable -> (relationship variable, "s" / "o")
     for i, step in enumerate(plan.steps):
         s = term_var(step.subject, _position_types(step.relations, 0))
         o = term_var(step.object, _position_types(step.relations, 2))
         r = f"r{i}"
-        for v in (s, o):
-            touching.setdefault(v, []).append(r)
+        for v, role in ((s, "s"), (o, "o")):
+            touching.setdefault(v, []).append((r, role))
         rel = "|".join(step.relations)
         if set(step.relations) <= SYMMETRIC:
             c.matches.append(f"MATCH {node(s)}-[{r}:{rel}]-{node(o)}")
@@ -284,16 +294,40 @@ def compile_plan(plan: QueryPlan, store, warnings: list[str]) -> _Compiled:
             c.matches.append(f"MATCH {node(s)}-[{r}:{rel}]->{node(o)}")
             c.rels[r] = "'as_asked'"
 
-    # Steps joined through a non-company node (a risk, product, segment, ...) must come from the
-    # same filing. Such nodes are shared: "compliance with privacy laws" is one Risk node for
-    # every filer using that wording, so without this, "GEN faces risk X" (GEN's 10-K) could
-    # join "risk X concerns China" (another company's 10-K). Company joins stay free: "X
-    # competes with Microsoft" and "X partners with Microsoft" may be stated by different filers.
-    for v, rels in touching.items():
-        types = plan.var_types.get(c.vars.get(v, ""), [])
-        if len(rels) > 1 and types and "Company" not in types:
-            for a, b in zip(rels, rels[1:]):
-                c.where.append(f"{a}.ticker = {b}.ticker AND {a}.fiscal_year = {b}.fiscal_year")
+    # Steps joined through a non-company node (a risk, product, segment, ...; an unknown, a topic
+    # or a linked node) that say something
+    # *about* the node must come from the filing that names it. Such nodes are shared: "compliance
+    # with privacy laws" is one Risk node for every filer using that wording, so without this,
+    # "GEN faces risk X" (GEN's 10-K) could join "risk X concerns China" (another company's 10-K).
+    # - Steps where the node is the subject ("X concerns China", "X concerns Taiwan") share one filing.
+    # - Each of them must share a filing with at least one step that points at the node.
+    # - Steps that only point at the node ("PANW faces X", "CRWD faces X") stay free: they are
+    #   statements of different filers, and "which risks do PANW and CRWD both name" needs that.
+    # Company joins stay free too: "X competes with Microsoft" and "X partners with Microsoft"
+    # may be stated by different filers.
+    def same(a: str, b: str) -> str:
+        return f"{a}.ticker = {b}.ticker AND {a}.fiscal_year = {b}.fiscal_year"
+
+    def node_types(v: str) -> list[str]:
+        """Possible types of a pattern node: a variable's from the plan, a linked node's label,
+        Risk / Theme for a topic. Unlinked names have none (they match any node)."""
+        if v in c.vars:
+            return plan.var_types.get(c.vars[v], [])
+        e = plan.entity(c.anchors[v])
+        if e and e.linked and e.label:
+            return [e.label]
+        return list(TOPIC_TYPES) if e and e.method == "topic" else []
+
+    for v, uses in touching.items():
+        types = node_types(v)
+        if len(uses) < 2 or not types or "Company" in types:
+            continue
+        subj = [r for r, role in uses if role == "s"]
+        obj = [r for r, role in uses if role == "o"]
+        for a, b in zip(subj, subj[1:]):
+            c.where.append(same(a, b))
+        if subj and obj:
+            c.where.append("(" + " OR ".join(f"({same(subj[0], o)})" for o in obj) + ")")
     return c
 
 
@@ -338,6 +372,7 @@ def _facts(plan: QueryPlan, store, c: _Compiled, res: GraphResult) -> list[dict]
     res.params = {**c.params, "year_from": plan.year_from, "year_to": plan.year_to, "max_rows": MAX_ROWS}
     rows = store.structured_query(res.cypher, param_map=res.params)
     if len(rows) >= MAX_ROWS:
+        res.truncated = True
         res.warnings.append(f"more than {MAX_ROWS} matching rows; only the first {MAX_ROWS} were used")
     return rows
 
@@ -372,34 +407,69 @@ def _group(rows: list[dict], c: _Compiled, res: GraphResult) -> list[Group]:
             link.years_by_dir.setdefault(f["dir"], set()).add(f["year"])
             link.stated_by_dir.setdefault(f["dir"], set()).add(f["by"])
             for quote, chunk in zip(f["ev"] or [], f["chunks"] or []):
-                g.evidence.append(Evidence(citation(f["by"], f["year"], chunk), quote, chunk, f["year"]))
+                g.evidence.append(Evidence(citation(f["by"], f["year"], chunk), quote, chunk, f["year"],
+                                           f["step"]))
     # Facts in the direction asked come first, then the best supported (most filers, years).
     out = sorted(groups.values(), key=lambda g: ("as_asked" not in g.directions,
                                                  -len(g.stated_by), -len(g.years), g.label()))
-    for g in out:  # keep the newest distinct quotes
-        seen, kept = set(), []
-        for e in sorted(g.evidence, key=lambda e: -e.fiscal_year):
-            if e.quote not in seen:
-                seen.add(e.quote)
-                kept.append(e)
-        g.evidence = kept[:QUOTES_PER_GROUP]
+    for g in out:
+        g.evidence = _pick_quotes(g)
     return out
 
 
-def _year_summary(rows: list[dict], c: _Compiled, res: GraphResult) -> None:
-    """Fill `by_year` and `changes` for the focus variable (the first unknown in the steps).
+def _pick_quotes(g: Group) -> list[Evidence]:
+    """The quotes a group keeps: the newest one for each link first, then the newest others.
 
+    Picking only the newest quotes of the whole group can leave a link with none: in "PANW
+    competes with FTNT -> FTNT faces a China risk", both could be PANW's competitor sentences
+    and FTNT's risk sentence would be lost. One sentence often supports several links (the
+    risk and its country), so a quote counts for every link it was found on. The total is
+    QUOTES_PER_GROUP, or more when the group has more links than that.
+    """
+    steps_of: dict[str, set[int]] = {}
+    newest: list[Evidence] = []
+    for e in sorted(g.evidence, key=lambda e: -e.fiscal_year):
+        if e.quote not in steps_of:
+            newest.append(e)
+        steps_of.setdefault(e.quote, set()).add(e.step)
+    kept, covered = [], set()
+    for step in sorted(g.links):
+        if step in covered:
+            continue
+        e = next((e for e in newest if step in steps_of[e.quote]), None)
+        if e:
+            kept.append(e)
+            covered |= steps_of[e.quote]
+    for e in newest:
+        if len(kept) >= QUOTES_PER_GROUP:
+            break
+        if e not in kept:
+            kept.append(e)
+    return sorted(kept, key=lambda e: -e.fiscal_year)
+
+
+def _year_summary(plan: QueryPlan, rows: list[dict], c: _Compiled, res: GraphResult) -> None:
+    """Fill `by_year` and `changes` for the focus variable.
+
+    The focus is the first unknown ("?x") in the steps, the same one the answer's year lines
+    describe; names that could not be linked are never the focus. A question with no unknowns ("How did
+    Okta's focus on AI change?") uses the first step's object instead, so the summary shows
+    which matched topic nodes appeared in which year.
     Only facts in the direction the question asked count here: for "how did PANW's named
     competitors change", a company that names PANW is not one PANW named.
+    A row counts in fiscal year Y only when every one of its links is from Y, so each year is
+    a true snapshot: "in FY2023 PANW named FTNT and FTNT reported a China risk". Rows whose
+    links never share a year still appear in the fact lines, just not in this summary.
     """
-    if not c.vars:
-        return
-    focus = next(iter(c.vars))
+    focus = next((v for v, term in c.vars.items() if term.startswith("?")), None) \
+        or c.var_of_term[plan.steps[0].object]
     per_year: dict[int, set[str]] = {}
     for row in rows:
         if not all(f["verified"] and _answers(f) for f in row["facts"]):
             continue
-        per_year.setdefault(row["facts"][0]["year"], set()).add(row["nodes"][focus]["name"])
+        years = {f["year"] for f in row["facts"]}
+        if len(years) == 1:
+            per_year.setdefault(years.pop(), set()).add(row["nodes"][focus]["name"])
     res.by_year = {y: sorted(n) for y, n in sorted(per_year.items())}
     years = sorted(per_year)
     for prev, cur in zip(years, years[1:]):
@@ -414,26 +484,47 @@ def _year_summary(rows: list[dict], c: _Compiled, res: GraphResult) -> None:
 
 
 def _ranked(plan: QueryPlan, store, c: _Compiled, res: GraphResult) -> None:
-    """Count distinct filing companies per value of `plan.rank_by` (per cluster for risks/themes)."""
+    """Count distinct filing companies per value of `plan.rank_by` (per cluster for risks/themes).
+
+    When the ranked unknown is a company in the subject of its step ("which company names the
+    most competitors": ?x COMPETES_WITH ?y, ranked by ?x), the filer is that company itself, so
+    every count would be 1. Then the distinct objects are counted instead (competitors named
+    per company), and `rank_counts` says so.
+    Only the TOP_RANKED values come back, so a second, small query counts all of them
+    (`n_groups_total`): the answer can then say the list was cut instead of looking complete.
+    """
     item = c.var_of_term[plan.rank_by]
     # The filer counted is the one stating the fact that binds the ranked variable.
     step_i = next(i for i, s in enumerate(plan.steps) if plan.rank_by in (s.subject, s.object))
     rk = f"r{step_i}"
+    step = plan.steps[step_i]
+    by_objects = step.subject == plan.rank_by and "Company" in plan.var_types.get(plan.rank_by, [])
+    other = c.var_of_term[step.object]
+    res.rank_counts = f"{'|'.join(step.relations)} {step.object}" if by_objects else ""
+    counted = "collect(DISTINCT other.name)" if by_objects else "collect(DISTINCT rk.ticker)"
     rels = list(c.rels)
-    where = c.where + _year_conditions(plan, rels) + [f"{r}.verified" for r in rels]
-    res.cypher = "\n".join(c.matches) + (f"\nWHERE {' AND '.join(where)}" if where else "") + f"""
-WITH {item} AS item, {rk} AS rk
+    # Only facts stated in the direction asked count (as `_answers` does for the other shapes);
+    # without this a symmetric link is also counted from its far end, where the filer is the item.
+    directed = [f"{d} = 'as_asked'" for i, (r, d) in enumerate(c.rels.items())
+                if not plan.steps[i].both_ways and d != "'as_asked'"]
+    where = c.where + _year_conditions(plan, rels) + [f"{r}.verified" for r in rels] + directed
+    body = "\n".join(c.matches) + (f"\nWHERE {' AND '.join(where)}" if where else "") + f"""
+WITH {item} AS item, {rk} AS rk, {other} AS other
 OPTIONAL MATCH (item)-[:IN_CLUSTER]->(cl)
-WITH coalesce(cl, item) AS grp, item, rk
-WITH grp, collect(DISTINCT rk.ticker) AS filers, collect(DISTINCT item.name) AS wordings,
-     collect({{by: rk.ticker, year: rk.fiscal_year, ev: rk.evidence[0], chunk: rk.chunk_ids[0]}}) AS ex
-RETURN grp.name AS name, grp.id AS id, size(filers) AS n_companies, filers[..15] AS companies,
+WITH coalesce(cl, item) AS grp, item, rk, other"""
+    res.cypher = body + """
+WITH grp, """ + counted + """ AS vals, collect(DISTINCT item.name) AS wordings,
+     collect(DISTINCT {by: rk.ticker, year: rk.fiscal_year, ev: rk.evidence[0], chunk: rk.chunk_ids[0]}) AS ex
+RETURN grp.name AS name, grp.id AS id, size(vals) AS n_companies, vals[..15] AS companies,
        size(wordings) AS n_wordings, wordings[..3] AS wordings, ex[..2] AS examples
 ORDER BY n_companies DESC, name LIMIT $top"""
     res.params = {**c.params, "year_from": plan.year_from, "year_to": plan.year_to, "top": TOP_RANKED}
     res.ranked = store.structured_query(res.cypher, param_map=res.params)
+    res.n_groups_total = store.structured_query(body + "\nRETURN count(DISTINCT grp) AS n",
+                                                param_map=res.params)[0]["n"]
     for r in res.ranked:
-        r["examples"] = [{**e, "citation": citation(e["by"], e["year"], e["chunk"])} for e in r["examples"]]
+        r["examples"] = [{**e, "citation": citation(e["by"], e["year"], e["chunk"] or "")}
+                         for e in r["examples"]]
 
 
 def search(plan: QueryPlan) -> GraphResult:
@@ -461,7 +552,7 @@ def search(plan: QueryPlan) -> GraphResult:
     if len(groups) > MAX_GROUPS:
         res.warnings.append(f"{len(groups)} groups found; the {MAX_GROUPS} best supported are kept")
     if res.mode == "by_year":
-        _year_summary(rows, c, res)
+        _year_summary(plan, rows, c, res)
     return res
 
 

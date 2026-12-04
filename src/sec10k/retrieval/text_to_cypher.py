@@ -59,6 +59,8 @@ _WRITE_WORDS = re.compile(r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|FOREAC
 _WRITE_CALLS = re.compile(r"\bCALL\s+(dbms|apoc|gds|db\.create|db\.index\.fulltext\.create)", re.I)
 _FENCE = re.compile(r"^```(?:cypher)?\s*|\s*```$", re.I)
 _END_LIMIT = re.compile(r"\bLIMIT\s+(\d+)\s*$", re.I)
+_STRING = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")   # a quoted text value
+_UNION = re.compile(r"\bUNION\b", re.I)
 
 
 class UnsafeQuery(ValueError):
@@ -94,7 +96,7 @@ def needs_cypher(plan: QueryPlan) -> str | None:
     for w in plan.warnings:
         if "excludes something" in w:
             return "the question excludes something the plan cannot express"
-        if w.startswith("step ") and "dropped" in w:
+        if w.startswith("step ") and w.endswith("step dropped"):  # a whole step, not one of its relations
             return "a step of the question was dropped as invalid"
     return None
 
@@ -105,20 +107,26 @@ def make_validator(store):
     Removes code fences, refuses anything that is not a single read-only statement (keyword
     check, then Neo4j's EXPLAIN must report query type "r"), and makes sure the query ends
     with a LIMIT of at most MAX_ROWS. Raises `UnsafeQuery` to refuse.
+    The keyword check skips quoted text values, so CONTAINS 'skill set' is not taken for SET;
+    EXPLAIN still decides. A UNION query is wrapped in CALL { ... } so its LIMIT covers every
+    part, not only the last one.
     """
     def validate(query: str) -> str:
         q = _FENCE.sub("", query.strip()).strip()
         q = re.sub(r"^cypher\s*\n", "", q, flags=re.I).strip().rstrip(";").strip()
         if not q:
             raise UnsafeQuery("the model returned no query")
-        if ";" in q:
+        code = _STRING.sub("''", q)  # the query without its text values
+        if ";" in code:
             raise UnsafeQuery("more than one statement")
-        if m := (_WRITE_WORDS.search(q) or _WRITE_CALLS.search(q)):
+        if m := (_WRITE_WORDS.search(code) or _WRITE_CALLS.search(code)):
             raise UnsafeQuery(f"query contains '{m.group(0)}', which can change data")
         # Neo4j's planner decides what the query does; only plain reads pass.
         _, summary, _ = store._driver.execute_query(f"EXPLAIN {q}", database_=store._database)
         if summary.query_type != "r":
             raise UnsafeQuery(f"Neo4j classifies the query as '{summary.query_type}', not read-only")
+        if _UNION.search(code):
+            return f"CALL {{\n{q}\n}}\nRETURN *\nLIMIT {MAX_ROWS}"
         m = _END_LIMIT.search(q)
         if not m:
             q = f"{q}\nLIMIT {MAX_ROWS}"
@@ -161,7 +169,8 @@ def run(question: str, backend: str | None = None, plan: QueryPlan | None = None
 
     With `plan`, the exact graph nodes of the names it linked are added to the question
     (`name_hints`). Never raises for a bad or refused query: the reason is put in `error`, so
-    the caller can fall back to the plan and vector search.
+    the caller can fall back to the plan and vector search. Such a reply is dropped from the
+    LLM cache, so asking again gets a fresh one.
     """
     store = _store()
     llm = ProviderLLM(backend=backend, max_tokens=MAX_TOKENS)
@@ -182,6 +191,10 @@ def run(question: str, backend: str | None = None, plan: QueryPlan | None = None
         res.input_tokens, res.output_tokens, res.cached = r.input_tokens, r.output_tokens, cached
         if not res.query:
             res.query = r.text.strip()
+        # An unusable reply (refused, failing, or cut off at the token limit) is not kept in the
+        # cache; a valid query that finds no rows is kept.
+        if res.error or r.finish_reason == "length":
+            llm.drop_last()
     return res
 
 

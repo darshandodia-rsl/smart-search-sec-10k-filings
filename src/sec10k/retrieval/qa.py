@@ -18,6 +18,7 @@ Run from the project root:  .venv/bin/python -m sec10k.retrieval.qa "question" [
 import argparse
 from dataclasses import dataclass
 
+from sec10k.extract.llm_extract import call_cached, drop_cached
 from sec10k.llm.providers import LLMResponse, get_llm
 from sec10k.retrieval.vector_search import Hit, search
 
@@ -59,13 +60,17 @@ def build_prompt(question: str, hits: list[Hit]) -> str:
 def answer(question: str, k: int = 8, backend: str | None = None) -> Answer:
     """Answer `question` from the `k` best passages, using the given (or default) LLM backend.
 
-    If the search finds nothing, the LLM is not called, so no tokens are spent.
+    If the search finds nothing, the LLM is not called, so no tokens are spent. LLM answers
+    go through the shared disk cache, so asking the same question again costs nothing; an
+    answer cut off at the token limit is not kept.
     """
     hits = search(question, k)
     if not hits:
         return Answer(question, "No relevant passages found.", [], None)
-    resp = get_llm(backend).complete(build_prompt(question, hits), system=SYSTEM_PROMPT,
-                                     max_tokens=MAX_ANSWER_TOKENS)
+    llm, prompt = get_llm(backend), build_prompt(question, hits)
+    resp = call_cached(llm, SYSTEM_PROMPT, prompt, MAX_ANSWER_TOKENS).response
+    if resp.finish_reason == "length":  # a cut-off answer is not kept, so a later call can finish it
+        drop_cached(llm, SYSTEM_PROMPT, prompt)
     return Answer(question, resp.text.strip(), hits, resp)
 
 

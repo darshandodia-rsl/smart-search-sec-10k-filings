@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 from sec10k.config import load_companies
+from sec10k.retrieval.query import WORD_TICKERS
 
 # Words of a question that say nothing about its content.
 STOPWORDS = {
@@ -76,11 +77,17 @@ class Statement:
 
 
 def _expand(spec: str) -> list[str]:
-    """Source keys in one citation: "G1‑G3, P2" -> ["G1", "G2", "G3", "P2"]."""
+    """Source keys in one citation: "G1‑G3, P2" -> ["G1", "G2", "G3", "P2"].
+
+    A range across two kinds of source ("G9–P2") has no keys in between, so it counts as its
+    two ends: ["G9", "P2"].
+    """
     keys: list[str] = []
     for part in re.split(r"\s*,\s*", spec.replace("​", "")):
         m = re.fullmatch(r"([GYPC])(\d+)\s*[-–‑]\s*([GYPC]?)(\d+)", part)
-        if m:
+        if m and m.group(3) and m.group(3) != m.group(1):  # "G9–P2" spans two kinds: its two ends
+            keys += [f"{m.group(1)}{m.group(2)}", f"{m.group(3)}{m.group(4)}"]
+        elif m:
             keys += [f"{m.group(1)}{n}" for n in range(int(m.group(2)), int(m.group(4)) + 1)]
         elif part:
             keys.append(part)
@@ -130,10 +137,29 @@ def _companies() -> list[tuple[str, str, re.Pattern]]:
     return out
 
 
+def company_pattern(ticker: str) -> re.Pattern | None:
+    """The pattern finding a corpus company's short name in text ("CrowdStrike" for CRWD), or None.
+
+    Shared with the answerer, which uses it to keep only passages that name a company.
+    """
+    return next((pat for t, _, pat in _companies() if t == ticker), None)
+
+
 def _mentions_company(text: str, ticker: str, short: str) -> bool:
-    """True if a source text names the company, by name (any case) or ticker."""
-    return (short.lower() in text.lower()
-            or re.search(rf"(?<![A-Za-z]){re.escape(ticker)}(?![A-Za-z])", text) is not None)
+    """True if a source text names the company, by name (whole words, any case) or ticker.
+
+    Tickers that are also words ("U" in "U.S.", "AI", "NOW") count only where sources write
+    tickers: a citation ("U FY2024, Item 1 …") or a "stated by" list ("stated by MSFT, U",
+    "stated by 3 companies (ADBE, AI, NOW)"). Matched anywhere, they would make those
+    companies look mentioned in almost every source.
+    """
+    if re.search(rf"(?<!\w){re.escape(short)}(?!\w)", text, re.I):  # whole words: "Box" is not in "toolbox"
+        return True
+    t = re.escape(ticker)
+    if ticker in WORD_TICKERS:
+        return re.search(rf"(?<![\w.]){t} FY\d|stated by (?:\d+ companies \()?(?:[A-Z][A-Z.]*, )*{t}(?![\w.])",
+                         text) is not None
+    return re.search(rf"(?<![A-Za-z]){t}(?![A-Za-z])", text) is not None
 
 
 def topic_words(phrases: list[str]) -> list[str]:
