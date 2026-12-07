@@ -504,6 +504,7 @@ def run(ticker: str, fy: int, backend: str,
     usage = Counter()
 
     def account(res: CallResult, route: str) -> None:
+        """Add one call's counts (calls, cache hits, tokens, seconds, bad JSON) to this filing's usage."""
         usage[f"{route}_calls"] += 1
         usage[f"{route}_cached"] += res.cached
         usage[f"{route}_in"] += res.response.input_tokens

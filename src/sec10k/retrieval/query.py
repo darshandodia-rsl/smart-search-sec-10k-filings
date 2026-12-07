@@ -564,9 +564,11 @@ def _clean_shapes(raw: dict) -> dict:
     A step subject or object given as a list of names becomes one ANY_SEP-joined term.
     """
     def objects(v) -> list[dict]:
+        """The dict items of a list; anything else gives an empty list."""
         return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
 
     def texts(v) -> list[str]:
+        """A string as a one-item list, or the string items of a list; anything else gives []."""
         return [v] if isinstance(v, str) else [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
 
     out = dict(raw)

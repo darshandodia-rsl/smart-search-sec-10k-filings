@@ -112,6 +112,7 @@ def make_validator(store):
     part, not only the last one.
     """
     def validate(query: str) -> str:
+        """Return the cleaned, limited query, or raise `UnsafeQuery` if it is not a single read."""
         q = _FENCE.sub("", query.strip()).strip()
         q = re.sub(r"^cypher\s*\n", "", q, flags=re.I).strip().rstrip(";").strip()
         if not q:

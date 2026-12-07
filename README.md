@@ -4,17 +4,22 @@ A GraphRAG system over 10-K filings of 130 US tech companies (fiscal years 2015�
 950 filings, ~38M tokens), built with LlamaIndex and Neo4j. It is a learning project, built the way a
 production team would: resumable, budgeted ingestion and swappable LLM backends.
 
-**Status:** Phase 0 (setup) done. See [`PLAN.md`](PLAN.md) for phases and the progress log.
+**Status (2026-12-07):** Phases 0–7 done (ingestion, extraction pipeline, entity resolution,
+hybrid retrieval, FastAPI service). Phase 8 (full-corpus run) in progress: 115 of 130 companies
+extracted. Next: a UI (7b) and RAGAS evaluation (7c). See [`PLAN.md`](PLAN.md) for phases and the
+progress log.
 
 ## Stack
 - **Graph + vector store:** Neo4j 5.26 Community (Docker)
 - **Embeddings:** `BAAI/bge-base-en-v1.5`, run locally (Apple Silicon GPU via MPS)
 - **LLM:** swappable backend (`src/sec10k/llm/providers.py`)
   - Groq `openai/gpt-oss-120b` (free tier)
-  - Claude via `claude -p` (a workaround for free-tier limits)
+  - Claude Sonnet via `claude -p` (a workaround for free-tier limits)
+  - Gemini via Google Antigravity `agy` (a second workaround, with its own quota)
+- **API:** FastAPI + uvicorn
 
 ## Setup
-Requires Python 3.12, Docker (e.g. OrbStack), and optionally the `claude` CLI.
+Requires Python 3.12, Docker (e.g. OrbStack), and optionally the `claude` and `agy` CLIs.
 
 ```bash
 python3.12 -m venv .venv
@@ -24,7 +29,35 @@ python3.12 -m venv .venv
 cp .env.example .env          # then fill in NEO4J_PASSWORD and GROQ_API_KEY
 docker compose up -d          # Neo4j browser: http://localhost:7474 (connect to bolt://localhost:7687)
 
-.venv/bin/python -m sec10k.llm.providers   # smoke test: same prompt to both LLM backends
+.venv/bin/python -m sec10k.llm.providers   # smoke test: same prompt to all three LLM backends
+```
+
+## Run it
+Every step is resumable and idempotent: re-running skips finished work. Optional `TICKER ...`
+arguments limit a step to some companies.
+
+```bash
+# 1. Structural graph + chunk embeddings (no LLM)
+.venv/bin/python -m sec10k.graph.structure [TICKER ...]   # Company → Filing → Section → Chunk
+.venv/bin/python -m sec10k.ingest.embed [TICKER ...]      # chunk vectors into Neo4j
+
+# 2. LLM extraction: driven by Claude Code skills (see .claude/skills/)
+#    /extract-add TICKERS   queue companies (starts nothing)
+#    /extract-run groq|agy|sonnet [PCT]   start the named backends
+#    /extract-status        progress (read-only);  /wind-down   stop runners
+
+# 3. Entity resolution + load facts into the graph (in this order)
+.venv/bin/python -m sec10k.resolve.candidates
+.venv/bin/python -m sec10k.resolve.judge --dry-run                 # estimate first (no LLM)
+.venv/bin/python -m sec10k.resolve.judge --run --backend groq      # LLM judge, only new pairs (spends quota)
+.venv/bin/python -m sec10k.resolve.entity_map
+.venv/bin/python -m sec10k.resolve.clusters
+.venv/bin/python -m sec10k.graph.facts
+.venv/bin/python -m sec10k.graph.entity_embed
+
+# 4. Ask questions
+.venv/bin/python -m sec10k.retrieval.answer "question"   # command line
+.venv/bin/python -m sec10k.api.app                        # API on 127.0.0.1:8000 (GET /health, POST /query)
 ```
 
 ## Layout
@@ -56,7 +89,10 @@ src/sec10k/            GraphRAG code, one Python package (run: .venv/bin/python 
 │   ├── query.py           query understanding: question → checked query plan
 │   ├── graph_search.py    graph facts for a plan (compiled Cypher, by year, ranked)
 │   ├── text_to_cypher.py  guarded LLM-written Cypher for what the plan cannot express
-│   └── answer.py          hybrid GraphRAG answerer: graph + text, one cited answer
+│   ├── answer.py          hybrid GraphRAG answerer: graph + text, one cited answer
+│   └── claim_check.py     free checks of an answer against its own sources (no LLM)
+├── api/
+│   └── app.py             FastAPI service: GET /health, POST /query, JSON request log
 └── analysis/            one-off studies, not part of the pipeline
 
 corpus/                scripts + frozen snapshot to rebuild the corpus (see below)
@@ -73,9 +109,10 @@ pyproject.toml         makes src/sec10k installable; versions stay pinned in req
 requirements.txt       pinned dependencies for the project venv
 .env.example           every setting; copy to .env (git-ignored) for secrets
 PLAN.md                phases and progress log
-COMEBACK_LATER.md      open items parked for later, grouped by phase
+COMEBACK_LATER.md      open items parked for later, grouped by phase (local only, git-ignored)
 benchmark.md           benchmark questions, expected answers and recorded runs per method
 CLAUDE.md              working rules for Claude Code sessions
+.claude/skills/        Claude Code skills that run the extraction and the working day
 ```
 
 ## Rebuild the corpus

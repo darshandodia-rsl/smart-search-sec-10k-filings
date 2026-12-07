@@ -73,6 +73,7 @@ def main() -> None:
     m = 1e6
 
     def days(x: float) -> str:
+        """How many days `x` tokens take with both backends together and with Groq alone."""
         return f"{x / both:5.1f} days both | {x / speed['groq']:5.0f} days Groq only"
 
     print(f"{n['all']:,} chunks, {tok['all'] / m:.1f}M tokens; new (not repeated): "

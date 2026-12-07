@@ -237,6 +237,7 @@ def report_repetition(rep: pd.DataFrame) -> None:
           f"of {rep.groupby(['cik', 'fiscal_year']).ngroups}\n")
 
     def shares(g: pd.DataFrame) -> pd.DataFrame:
+        """Each repetition column as a share of the group's tokens, so groups of any size compare."""
         return g[rep_cols].div(g["tokens"], axis=0).round(3).rename(columns=lambda c: c[4:])
 
     by_sec = later.groupby("section")[["tokens"] + rep_cols].sum()

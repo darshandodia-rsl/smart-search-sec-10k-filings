@@ -211,6 +211,7 @@ def _link_sentence(plan: QueryPlan, grp: graph_search.Group, i: int, link: graph
     step = plan.steps[i]
 
     def name(term: str) -> str:
+        """The node's display name for a plan term, or the term itself if no node matched it."""
         node = grp.nodes.get(term)
         return node.name if node else term
 
@@ -291,6 +292,7 @@ def _year_sources(plan: QueryPlan, g: GraphResult, coverage: int) -> list[Source
     changes = {c.split(":", 1)[0]: c.split(";", 1)[1].strip() for c in g.changes if ";" in c}
 
     def build(k: int, named_changes: bool) -> list[str]:
+        """One line per year, listing up to `k` names and what changed since the year before."""
         lines, prev = [], None
         for y, names in g.by_year.items():
             listed = (", ".join(names[:k]) + (f" and {len(names) - k} more" if len(names) > k else "")
@@ -361,6 +363,7 @@ def _vector_filters(plan: QueryPlan, g: GraphResult) -> tuple[list[str] | None, 
         return plan.filer_tickers, None if len(plan.filer_tickers) == 1 else 2, "companies named in the question"
 
     def ordered(tickers_per_group) -> list[str]:
+        """Tickers in order of first appearance, without repeats, capped at FILTER_COMPANIES."""
         out: list[str] = []
         for ts in tickers_per_group:
             out += [t for t in ts if t and t not in out]

@@ -273,6 +273,7 @@ def compile_plan(plan: QueryPlan, store, warnings: list[str]) -> _Compiled:
     labelled: set[str] = set()
 
     def term_var(term: str, types: set[str]) -> str:
+        """The Cypher variable for a plan term, created on first use so shared terms join steps."""
         if term in c.var_of_term:
             return c.var_of_term[term]
         if term.startswith("?"):
@@ -347,6 +348,7 @@ def compile_plan(plan: QueryPlan, store, warnings: list[str]) -> _Compiled:
     # Company joins stay free too: "X competes with Microsoft" and "X partners with Microsoft"
     # may be stated by different filers.
     def same(a: str, b: str) -> str:
+        """Cypher condition: relationships `a` and `b` come from the same filing (ticker + year)."""
         return f"{a}.ticker = {b}.ticker AND {a}.fiscal_year = {b}.fiscal_year"
 
     def node_types(v: str) -> list[str]:
@@ -520,6 +522,7 @@ def _year_summary(plan: QueryPlan, rows: list[dict], c: _Compiled, res: GraphRes
         added, dropped = per_year[cur] - per_year[prev], per_year[prev] - per_year[cur]
 
         def names(s: set[str]) -> str:
+            """Up to NAMES_PER_YEAR_CHANGE names, then 'and N more'."""
             listed = sorted(s)[:NAMES_PER_YEAR_CHANGE]
             return ", ".join(listed) + (f" and {len(s) - len(listed)} more" if len(s) > len(listed) else "")
         res.changes.append(f"FY{cur}: {len(per_year[cur])} (vs {len(per_year[prev])} in FY{prev})"

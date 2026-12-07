@@ -128,6 +128,7 @@ class Cleaner:
     """
 
     def __init__(self, company_filers: dict[str, Counter] | None = None):
+        """Index every company's ticker, names and aliases so a mention of the filer itself is spotted."""
         self.matcher = CompanyMatcher()
         self.company_filers = company_filers or {}
         self.self_prefixes: dict[str, list[str]] = defaultdict(list)  # normalized names

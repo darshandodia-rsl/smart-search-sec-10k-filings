@@ -107,6 +107,7 @@ def text_runs(block):
     emphasized or only starts with an emphasized phrase.
     """
     def walk(el):
+        """Yield the visible text of `el` and its children in reading order, with each piece's styles."""
         if not isinstance(el.tag, str):   # HTML comments and similar: their text is not visible
             return
         if el.text:

@@ -212,6 +212,7 @@ class RequestPacer:
     """
 
     def __init__(self, per_minute: int):
+        """Set the minimum gap between two requests from the per-minute limit."""
         self.min_interval = 60.0 / per_minute
         self._last = 0.0
         self._lock = threading.Lock()
@@ -238,6 +239,7 @@ class TokenRateLimiter:
     WINDOW = 60.0  # seconds
 
     def __init__(self, per_minute: int):
+        """Start with an empty window; `per_minute` is the token limit per 60 seconds."""
         self.limit = per_minute
         self._events: deque[list] = deque()  # [time, tokens], oldest first
         self._lock = threading.Lock()

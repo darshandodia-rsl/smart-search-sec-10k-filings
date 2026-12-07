@@ -88,6 +88,7 @@ def build_pairs(keys: dict[str, Key]) -> pd.DataFrame:
     rows, seen = [], set()
 
     def add(a, b, source, decision="", note=""):
+        """Record one pair once; skip self-pairs and pairs of two corpus companies (unless an override)."""
         if frozenset((a, b)) in seen or a == b:
             return
         seen.add(frozenset((a, b)))

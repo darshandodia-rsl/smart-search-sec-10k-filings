@@ -290,6 +290,7 @@ def _stop_on_signals(stop: threading.Event) -> None:
     returns. Repeated signals (e.g. `caffeinate` forwards the one it gets) change nothing.
     """
     def handler(signum, frame):
+        """Ask the runner to stop: set `stop` only, so calls in progress can finish."""
         if not stop.is_set():
             log.info("stop requested (signal %d): finishing the calls in progress", signum)
         stop.set()
