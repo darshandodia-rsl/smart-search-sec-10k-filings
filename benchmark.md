@@ -1057,3 +1057,736 @@ plan warning: topic 'China-related risks' names China: matched as risks that CON
 ```
 
 **Check:** v8 plan: PANW names ?x (reading A, both signals agree). Fortinet's four risks and Microsoft's one are the answers, with correct years; Cloudflare is shown and labelled as the reverse direction (Cloudflare names PANW). Microsoft's risk is now credited to Microsoft. Passages come from FTNT, MSFT, NET, DT instead of PANW. DT's 1 China risk is still not among the shown facts. Claim check: 3 uncited summary lines.
+
+---
+
+## Run 3: all 25 questions, 96-company graph (2026-12-07)
+
+**Setup:** current code (commits up to `ebd7319`: query prompt v8, review fixes, claim check), Neo4j
+with all **96 companies** (73,770 fact edges), vector search over all 130. Plan and answer by
+`openai/gpt-oss-120b` on Groq (answer limit up to 3,000 tokens). Graded against "Expected answers
+on the 96-company graph" (filing-graded for Q15, Q16, Q20, Q22, Q23). **141.9K Groq tokens**; 6
+plans came from cache; text-to-Cypher ran for Q19–Q22. Full outputs with every source were kept
+outside the repo; below are the verdicts, then each answer and its route.
+
+**Score: 12 ✅, 8 ⚠️, 5 ❌.**
+
+| # | Tokens in / out | Verdict | Check |
+|---|---|---|---|
+| Q1 | 6,031 / 712 (cached: plan) | ✅ | All 26 shown competitors are Microsoft-stated, with years; says 16 more not shown (42 in total). Still no sense of which are "main". |
+| Q2 | 5,690 / 470 | ⚠️ | Honest: no graph fact names semiconductor suppliers, so no company is named. But the filings do: TOST ("particularly of semiconductor chips", in the graph's list of matched companies) and ALRM (outside passage, semiconductor sentence not in the kept window). No expected answer in the table. |
+| Q3 | 5,454 / 843 | ✅ | Six themes, each backed by quotes with company and year (ADP, AAPL, BOX, CDNS, CTSH, CVLT, EPAM, GDDY, SPT); claim check clean. |
+| Q4 | 5,290 / 585 (cached: plan) | ❌ | Sources were right (G1–G10 = the 10 expected companies, reverse facts in their own block), but the answer listed only the reverse block (companies CrowdStrike names: BlackBerry, Broadcom, VMware…) as if they named CrowdStrike. Answer-model error; the free claim check cannot see it. |
+| Q5 | 5,821 / 1,353 (cached: plan) | ⚠️ | 16 shown, all correct with per-link years, incl. the new GDDY, OTEX, TTWO, PTC; says 33 matches in total (expected 32 one way; both directions are used because the plan's two signals disagreed). Calls the 16 "the full set" and in the same answer says 17 are not shown. |
+| Q6 | 5,868 / 1,163 (cached: plan) | ⚠️ | FTNT (4) and MSFT (1) with correct years; Cloudflare's risks listed. Labels wrong: the table heading says every company "named PANW" though FTNT / MSFT are the ones PANW names (the plan's direction). DT not shown. |
+| Q7 | 5,660 / 605 | ✅ | Top 5 exactly as expected (67, 66, 64, 61, 53), out of 96 companies. |
+| Q8 | 6,276 / 910 | ✅ | 22 listed with years, "18 more" = 40 in total; includes new companies (VEEV, WK, GDDY, LNWO, TYL). Outside passages SPT, DUOL not used. |
+| Q9 | 5,994 / 859 (cached: plan) | ✅ | Every year's list and change right, FY2015–2024. |
+| Q10 | 5,875 / 718 | ✅ | FY2018 Microsoft first; 79 of 96 by FY2024 (expected 79). Claim check: 3 names cited from the wrong source (`cited_elsewhere`). |
+| Q11 | 4,543 / 653 | ✅ | Google + Other Bets FY2015–19, Google Services + Google Cloud + Other Bets from FY2020. |
+| Q12 | 3,248 / 468 | ❌ | Plan error: "which name it as a partner, and which name it as a competitor" became one pattern (?x partners with AND competes with Accenture), so only GWRE (both). Expected two lists: 13 partners, 5 competitors. One pattern cannot hold two separate lists. |
+| Q13 | 4,853 / 657 | ✅ | Exactly the 12 expected, with years. |
+| Q14 | 4,763 / 594 | ⚠️ | Ranks Microsoft 32, Alphabet 27, Amazon Web Services 21, Amazon 15, IBM 15 by node; does not merge Amazon and AWS (31 together), so IBM ties for 5th instead of 4th. Top 3 right. |
+| Q15 | 4,230 / 460 | ⚠️ | Lists the 7 graph nodes as 7 acquisitions; the filing has 5 deals (Arx = Ultimate Information Systems; Glass Arc + DataSpec one deal; Courthouse Technologies is a 2019 deal, which the answer quotes as "the 2019 acquisition" but still counts). |
+| Q16 | 5,340 / 1,215 | ⚠️ | All 12 graph pairs, with competitor and acquisition years. Against the filings: 7 real, but it also presents ADBE–Figma (terminated), RNG–AT&T (extraction error) and the partial OTEX–EMC / OTEX–HP / RNG–Mitel as full acquisitions. |
+| Q17 | 5,959 / 1,037 | ⚠️ | FY2023 19 and FY2024 15 are in the sources, but the FY2023 line lists 15 names "and 4 more"; the answer treats the hidden four as missing (calls TENB, VRNS new in FY2024, leaves out LNWO) instead of using the line's own "added / dropped" (added ESTC, GWRE, OTEX). |
+| Q18 | 4,766 / 1,333 | ✅ | Year by year, from graph facts and passages; covers FY2021–22's invasion language from passages, which the graph's risk facts lack. |
+| Q19 | 8,332 / 1,095 | ❌ | The plan's alternatives for "generative AI" were broader terms ("AI", "artificial intelligence", "machine learning"), against the prompt rule, so every AI theme matched and start years go back to FY2016. Expected: 33 companies, none before FY2023. Text-to-Cypher also ran (start year). |
+| Q20 | 8,330 / 796 | ❌ | Plan error: ?x HAS_SUPPLIER ?d (a distributor sells for the filer, so it is a HAS_CUSTOMER); 357 unrelated facts, and Cypher found only QLYS / TD Synnex. Expected ADSK, CVLT, FTNT, NTNX, S, TENB (+PANW from the text). |
+| Q21 | 6,960 / 999 | ❌ | Text-to-Cypher returned the right rows (ESTC, OTEX, plus PANW itself) but the answer listed the graph facts instead: 8 companies, 6 of which do name PANW. Answer-model error. |
+| Q22 | 5,784 / 565 | ✅ | No revenue: GTA VI planned for Fall 2025 (trailer Dec 2023). Did not fall for the OFFERS "Grand Theft Auto VI" fact. |
+| Q23 | 3,901 / 289 | ✅ | No acquisition; describes the partnership and Azure as OpenAI's exclusive cloud provider. |
+| Q24 | 3,217 / 740 | ✅ | Right fiscal year (ended Jan 31, 2025): currencies, ~83% / 81% in USD, hedging, immaterial FX gains / losses, ±100 bp = $58M. Leaves out the $5.2B cash figure. |
+| Q25 | 3,999 / 452 | ⚠️ | Only "driven by Azure … consumption-based services"; the segment paragraph with +$17.5B (20%) and Azure +30% was not among the passages. |
+
+**Where the errors come from:**
+- **Answer model ignores or misreads correct sources (Q4, Q21, Q17, Q15):** the right companies were in
+  the context (Q4 G1–G10, Q21's Cypher rows, Q17's "added / dropped" line), but the answer used the
+  wrong block. Rules in the prompt did not prevent it; the free claim check cannot see it (names are
+  in the sources). This is what RAGAS faithfulness (Phase 7c) or code-side answer shaping would catch.
+- **Plan errors (Q12, Q19, Q20):** two separate lists asked in one question (one pattern cannot hold
+  them); broader "alternatives" that the prompt forbids ("AI" for "generative AI"); the wrong relation
+  for distributors (HAS_SUPPLIER instead of HAS_CUSTOMER).
+- **Graph vs filings (Q15, Q16):** one deal as several nodes, a 2019 deal restated in a 2021 filing,
+  a terminated deal and an extraction error, all presented as facts; the filing caveats are not in the
+  graph.
+- **Retrieval (Q2, Q25):** the passage that answers was not retrieved (Microsoft's segment paragraph)
+  or its key sentence was outside the kept window (ALRM).
+
+**Compared with earlier runs (same questions):** Q1, Q3, Q7–Q10 stay right on the larger graph; Q5
+and Q6 hold up (minor label issues); Q4 drops from ✅ (Runs 2 / 2b) to ❌ this run, with the same
+correct sources: the answer model is not stable run to run. The three false-premise / negative
+questions (Q22, Q23, Q2) are answered honestly.
+
+<details><summary>Q1: Who does Microsoft consider its main competitors?</summary>
+
+> **Microsoft’s stated competitors (as listed in its 10‑K filings)**  
+>
+> | Competitor (as named by Microsoft) | Fiscal years in which the competitor appears in Microsoft’s filing |
+> |------------------------------------|---------------------------------------------------------------------|
+> | Adobe Inc. | FY2015‑2024【G1】 |
+> | Alphabet Inc. (Google) | FY2015‑2024【G2】 |
+> | Gen Digital Inc. (formerly Symantec) | FY2019‑2024【G3】 |
+> | Meta Platforms, Inc. | FY2015‑2024【G4】 |
+> | Oracle Corp. | FY2015‑2024【G5】 |
+> | Okta, Inc. | FY2019‑2023【G6】 |
+> | Workday, Inc. | FY2024【G7】 |
+> | Zoom Communications, Inc. | FY2019‑2024【G8】 |
+> | Snowflake Inc. | FY2022‑2024【G9】 |
+> | CrowdStrike Holdings, Inc. | FY2024【G10】 |
+> | Palo Alto Networks Inc. | FY2024【G11】 |
+> | ServiceNow, Inc. | FY2024【G12】 |
+> | Amazon | FY2015‑2024【G13】 |
+> | Apple Inc. | FY2015‑2024【G14】 |
+> | BMC | FY2015‑2024【G15】 |
+> | Cisco Systems, Inc. | FY2015‑2024【G16】 |
+> | Hewlett‑Packard | FY2015‑2024【G17】 |
+> | IBM | FY2015‑2024【G18】 |
+> | Nintendo | FY2015‑2024【G19】 |
+> | SAP | FY2015‑2024【G20】 |
+> | Salesforce, Inc. | FY2015‑2024【G21】 |
+> | Sony | FY2015‑2024【G22】 |
+> | CA Technologies | FY2015‑2023【G23】 |
+> | Red Hat | FY2015‑2023【G24】 |
+> | VMware | FY2015‑2023【G25】 |
+> | Slack | FY2018‑2024【G26】 |
+>
+> *These 26 companies are the “as‑asked” competitors extracted from Microsoft’s 10‑K filings (the graph shows 26 of the 42 total competitor facts; the remaining 16 are not displayed).*
+
+```
+plan: relationship, 1 steps
+graph: facts, 75 results
+vector: 5 passages (companies named in the question: MSFT)
+claim check: uncited 1
+```
+</details>
+
+<details><summary>Q2: Which companies depend on a small number of semiconductor suppliers?</summary>
+
+> The available graph facts for the FACES_RISK pattern describe reliance on “limited” or “single‑source” suppliers, but none of the extracted statements specify that the limited suppliers are semiconductor (chip) suppliers. Likewise, the filing passages that are provided (e.g., Nutanix, Samsara, Teradata) discuss limited suppliers or single‑source manufacturers in general terms and do not identify them as semiconductor suppliers.
+>
+> **Therefore, the sources do not contain any company that explicitly states it depends on a small number of semiconductor suppliers.**
+
+```
+plan: cross_company, 1 steps
+graph: facts, 19 results
+vector: 3 passages (companies matched to the question's unknowns: XYZ, CDNS, FTNT, TDC, NTNX, PANW, ZS, NET, CRWD, DOCN, IOT, TOST, RBLX, FDS, GEN)
+vector: 2 passages from companies without a matching graph fact: ALRM, AGYS
+claim check: uncited 1
+```
+</details>
+
+<details><summary>Q3: How do companies describe cybersecurity breach risks?</summary>
+
+> Companies *describe* the risk of a cybersecurity breach in their 10‑K filings as a threat that can:
+>
+> * **Disrupt operations or services** – “impair our ability to conduct business, provide our products and services” (GoDaddy FY2024)【P1】; “disrupt our network security… could cause our business and reputation to suffer” (EPAM FY2024)【G8】.  
+> * **Expose or lose confidential data** – “disclose confidential information, damage our reputation, increase our costs, cause losses” (ADP FY2024)【G1】; “unauthorized access to our or a customer’s data” (BOX FY2024)【G4】; “expose our information… could be publicly disclosed, lost or stolen” (Cadence FY2024)【P2】.  
+> * **Harm reputation and competitiveness** – “harm our reputation… damage our competitiveness” (Cadence FY2024)【G5】; “harm our business and operating results” (Box FY2024)【G4】.  
+> * **Create legal and financial liabilities** – “legal, reputational and financial risks… if we fail to protect… data” (Cognizant FY2024)【G6】; “subject us to significant liability” (GoDaddy FY2024)【P1】.  
+> * **Increase costs** – “increase our costs, cause losses” (ADP FY2024)【G1】; “significant increases in costs… for remediating the effects of such an event” (Sprout FY2021)【P5】.  
+> * **Trigger IT system failures or network disruptions** – “IT system failures, network disruptions” (Apple FY2024)【G2】; “IT system failures, network disruptions, cybersecurity incidents and breaches in data security” (Commvault FY2024)【G7】.  
+>
+> Overall, filings consistently frame cybersecurity breaches as events that can **interrupt services, leak or destroy data, damage reputation, generate legal exposure, and raise operating expenses**. All statements are drawn directly from the companies’ own risk‑factor disclosures in their FY2015‑FY2024 10‑K filings【G1‑G8】【P1‑P5】.
+
+```
+plan: cross_company, 1 steps
+graph: facts, 89 results
+vector: 3 passages (companies matched to the question's unknowns: ADP, AAPL, ADSK, BOX, CDNS, CTSH, CVLT, EPAM, FIVN, GDDY, GWRE, HUBS, INTU, JKHY, MTCH)
+vector: 2 passages from companies without a matching graph fact: DBX, SPT
+claim check: no problems found
+```
+</details>
+
+<details><summary>Q4: Which companies name CrowdStrike as a competitor?</summary>
+
+> **Companies that name CrowdStrike Holdings, Inc. as a competitor (as stated in their own 10‑K filings):**
+>
+> - BlackBerry Cylance – listed by CrowdStrike as a competitor in CrowdStrike’s FY2021 filing (reverse direction)【G11】  
+> - Broadcom – listed by CrowdStrike as a competitor in CrowdStrike’s FY2021 filing (reverse direction)【G12】  
+> - VMware Carbon Black – listed by CrowdStrike as a competitor in CrowdStrike’s FY2021 filing (reverse direction)【G13】  
+> - FireEye, Inc. – listed by CrowdStrike as a competitor in CrowdStrike’s FY2020 filing (reverse direction)【G14】  
+> - McAfee – listed by CrowdStrike as a competitor in CrowdStrike’s FY2020 filing (reverse direction)【G15】  
+> - Mandiant – listed by CrowdStrike as a competitor in CrowdStrike’s FY2021 filing (reverse direction)【G16】  
+> - Trellix – listed by CrowdStrike as a competitor in CrowdStrike’s FY2021 filing (reverse direction)【G17】  
+> - VMware – listed by CrowdStrike as a competitor in CrowdStrike’s FY2019 filing (reverse direction)【G18】
+>
+> These eight companies explicitly mention CrowdStrike as a competitor in their respective SEC 10‑K filings.
+
+```
+plan: cross_company, 1 steps
+graph: facts, 18 results
+vector: 5 passages (companies matched to the question's unknowns: PANW, S, MSFT, QLYS, TENB, FTNT, ESTC, GEN, OTEX, RPD)
+vector: 0 passages from companies without a matching graph fact
+claim check: uncited 1
+```
+</details>
+
+<details><summary>Q5: Which companies compete with Microsoft but also partner with it, use it as a supplier, or build on its platform?</summary>
+
+> **Companies that name Microsoft as a competitor **and** also name Microsoft as a partner, supplier, or integration platform** (as stated in their own 10‑K filings or in Microsoft’s 10‑K filings).  
+> The graph shows 16 such companies (the “as‑asked” direction), covering the full set of matches for the pattern ?x COMPETES_WITH Microsoft & ?x (PARTNERS_WITH | HAS_SUPPLIER | INTEGRATES_WITH) Microsoft.
+>
+> | Company (ticker) | Competitor statements (years the company named Microsoft) | Partner / supplier / integration statements (years the company named Microsoft) | Source |
+> |---|---|---|---|
+> | Adobe Inc. (ADBE) | FY2015‑2020 (ADBE) | FY2015‑2022 (ADBE) – integrates/partners | [G1] |
+> | Gen Digital Inc. (GEN) | FY2015‑2024 (GEN) | FY2019 (GEN) – partners | [G2] |
+> | Oracle Corp. (ORCL) | FY2015‑2024 (ORCL) | FY2015‑2023 (ORCL) – integrates | [G3] |
+> | Palo Alto Networks Inc. (PANW) | FY2023‑2024 (PANW) | FY2016‑2024 (PANW) – integrates / supplier | [G4] |
+> | Okta, Inc. (OKTA) | FY2017‑2024 (OKTA) | FY2017‑2024 (OKTA) – integrates/partners | [G5] |
+> | Workday, Inc. (WDAY) | FY2018‑2024 (WDAY) | FY2020‑2022 (WDAY) – supplier | [G6] |
+> | Zoom Communications, Inc. (ZM) | FY2019‑2024 (ZM) | FY2019‑2024 (ZM) – integrates / supplier | [G7] |
+> | ServiceNow, Inc. (NOW) | FY2016 (NOW) | FY2015‑2024 (NOW) – integrates / supplier | [G8] |
+> | Box Inc. (BOX) | FY2015‑2024 (BOX) | FY2015‑2024 (BOX) – integrates / partners | [G9] |
+> | Five9, Inc. (FIVN) | FY2021‑2024 (FIVN) | FY2015‑2024 (FIVN) – integrates / partners | [G10] |
+> | GoDaddy Inc. (GDDY) | FY2015‑2024 (GDDY) | FY2015‑2024 (GDDY) – integrates / partners | [G11] |
+> | Open Text Corp. (OTEX) | FY2015‑2024 (OTEX) | FY2015‑2024 (OTEX) – integrates / partners | [G12] |
+> | RingCentral, Inc. (RNG) | FY2015‑2024 (RNG) | FY2015‑2024 (RNG) – integrates / supplier | [G13] |
+> | Take‑Two Interactive Software Inc. (TTWO) | FY2015‑2024 (TTWO) | FY2015‑2024 (TTWO) – integrates / partners | [G14] |
+> | PTC Inc. (PTC) | FY2015‑2023 (PTC) | FY2017‑2021 (PTC) – integrates / partners | [G15] |
+> | MongoDB, Inc. (MDB) | FY2017‑2024 (MDB) | FY2017‑2024 (MDB) – integrates / partners | [G16] |
+>
+> **Summary**
+>
+> All 16 companies listed above (Adobe, Gen Digital, Oracle, Palo Alto Networks, Okta, Workday, Zoom, ServiceNow, Box, Five9, GoDaddy, Open Text, RingCentral, Take‑Two Interactive, PTC, and MongoDB) have been identified in the graph as both **competitors of Microsoft** and **partners/suppliers/integrators with Microsoft** in at least one fiscal year of their 10‑K filings. The years shown reflect the fiscal years of the filings that contain each statement.  
+>
+> (These 16 results are the complete set shown; the graph notes there are 33 total matches, with the remaining 17 not displayed.)
+
+```
+plan: multi_hop, 2 steps
+graph: facts, 33 results
+vector: 5 passages (companies matched to the question's unknowns: ADBE, GEN, ORCL, PANW, OKTA, WDAY, ZM, NOW, BOX, FIVN, GDDY, OTEX, RNG, TTWO, PTC)
+claim check: uncited 3
+plan warning: step ?x -['COMPETES_WITH']-> Microsoft: direction unclear (written one way, 'stated_by' Microsoft): statements in both directions are used
+```
+</details>
+
+<details><summary>Q6: What China-related risks do Palo Alto Networks' competitors mention?</summary>
+
+> **China‑related risks that competitors of Palo Alto Networks (PANW) have identified**
+>
+> | Competitor (who named PANW) | Risk statement (the FACES_RISK text) | Filing years that contain the statement | Filing company that made the statement |
+> |---|---|---|---|
+> | **Fortinet, Inc.** (named PANW as a competitor) | “China‑Taiwan tensions affecting Taiwan manufacturing” | FY2020 – FY2023 (2 filing years) | FTNT |【G1】 |
+> | Fortinet, Inc. | “China‑Taiwan tensions affecting manufacturing in Taiwan” | FY2021 – FY2024 (3 filing years) | FTNT |【G2】 |
+> | Fortinet, Inc. | “coronavirus outbreak impact” (with the underlying concern that the outbreak affects operations in China) | FY2019 (1 filing year) | FTNT |【G3】 |
+> | Fortinet, Inc. | “reliance on third‑party manufacturers” (including facilities in China) | FY2019 (1 filing year) | FTNT |【G4】 |
+> | **Microsoft Corp.** (named PANW as a competitor) | “competition law scrutiny limiting product design and marketing … particularly in China and other countries in Asia” | FY2023 (1 filing year) | MSFT |【G5】 |
+> | **Cloudflare, Inc.** (named PANW as a competitor) | “reliance on commercial partner for China network presence” | FY2021 – FY2024 (3 filing years) | NET |【G6】 |
+> | Cloudflare, Inc. | “Chinese Internet laws and regulations” | FY2022 – FY2023 (2 filing years) | NET |【G7】 |
+> | Cloudflare, Inc. | “Chinese regulation of Internet infrastructure and traffic” | FY2020 – FY2023 (2 filing years) | NET |【G8】 |
+> | Cloudflare, Inc. | “U.S.–China trade tensions and regulatory actions” | FY2023 (1 filing year) | NET |【G9】 |
+> | Cloudflare, Inc. | “dependence on JD Cloud for China network” | FY2023 (1 filing year) | NET |【G10】 |
+>
+> **Summary**
+>
+> - Fortinet highlights geopolitical tension (China‑Taiwan), pandemic‑related impacts, and dependence on manufacturers that operate in China.  
+> - Microsoft notes that competition‑law scrutiny in China could restrict product design and marketing.  
+> - Cloudflare lists several China‑focused risks: reliance on a Chinese commercial partner (JD Cloud), exposure to Chinese internet laws and regulations, regulation of internet infrastructure and traffic, U.S.–China trade tensions, and overall dependence on its China network presence.  
+>
+> These are all the China‑related risks that competitors of Palo Alto Networks have explicitly mentioned in their 10‑K filings, as captured by the graph facts.
+
+```
+plan: multi_hop, 3 steps
+graph: facts, 38 results
+vector: 5 passages (companies matched to the question's unknowns: FTNT, MSFT, NET, DT)
+claim check: uncited 4
+plan warning: topic 'China-related risks' names China: matched as risks that CONCERN China
+```
+</details>
+
+<details><summary>Q7: Which risks are shared by the most companies?</summary>
+
+> **Risks that appear in the greatest number of companies (as extracted from the graph facts)**  
+>
+> | Rank | Risk (graph pattern) | Number of companies that listed the risk* |
+> |------|----------------------|-------------------------------------------|
+> | 1 | inability to protect intellectual property rights | 67 companies [G1] |
+> | 2 | currency exchange rate fluctuations | 66 companies [G2] |
+> | 3 | risks associated with international operations and expansion | 64 companies [G3] |
+> | 4 | third‑party intellectual property infringement claims | 61 companies [G4] |
+> | 5 | inability to attract and retain qualified personnel | 53 companies [G5] |
+> | 6 | stock price volatility | 53 companies [G6] |
+> | 7 | history of losses and uncertain profitability | 48 companies [G7] |
+> | 8 | anti‑takeover provisions in charter and Delaware law | 46 companies [G8] |
+> | 9 | fluctuating quarterly results | 44 companies [G9] |
+> | 10 | inability to effectively manage rapid growth | 44 companies [G10] |
+> | 11 | changes in accounting principles | 43 companies [G11] |
+> | 12 | exclusive forum provisions limiting stockholder dispute venues | 43 companies [G12] |
+> | 13 | failure to maintain effective internal controls over financial reporting | 42 companies [G13] |
+> | 14 | limitations on use of net operating loss carryforwards | 41 companies [G14] |
+> | 15 | integration challenges from acquisitions | 40 companies [G15] |
+>
+> \*The count reflects the number of distinct companies (among the 96 companies for which the graph has extracted facts) that **stated** the risk in their own 10‑K filing (the “as‑asked” direction). No reverse‑direction facts are included.
+
+```
+plan: cross_company, 1 steps
+graph: ranked, 4312 results
+vector: 5 passages (no company filter)
+claim check: no problems found
+```
+</details>
+
+<details><summary>Q8: Which companies host their platform on Amazon Web Services?</summary>
+
+> **Companies that state they host their platform (or major parts of it) on Amazon Web Services (AWS)** – as reported in their FY 2015‑2024 10‑K filings (the “as‑asked” direction of the HAS_SUPPLIER AWS pattern). The graph contains 22 such companies (G1‑G22):
+>
+> | Company (ticker) | FY‑range in which the filing mentions AWS as a supplier |
+> |------------------|----------------------------------------------------------|
+> | Autodesk, Inc. (ADSK) | FY 2015 – 2024【G1】 |
+> | HubSpot Inc. (HUBS) | FY 2015 – 2024【G2】 |
+> | Veeva Systems Inc. (VEEV) | FY 2015 – 2024【G3】 |
+> | Workiva Inc. (WK) | FY 2015 – 2024【G4】 |
+> | Workday, Inc. (WDAY) | FY 2015 – 2024【G5】 |
+> | Rapid7, Inc. (RPD) | FY 2015 – 2023【G6】 |
+> | Twilio Inc. (TWLO) | FY 2016 – 2024【G7】 |
+> | MongoDB, Inc. (MDB) | FY 2017 – 2024【G8】 |
+> | Okta, Inc. (OKTA) | FY 2017 – 2024【G9】 |
+> | RingCentral, Inc. (RNG) | FY 2017 – 2024【G10】 |
+> | Snap Inc. (SNAP) | FY 2017 – 2024【G11】 |
+> | Dropbox, Inc. (DBX) | FY 2018 – 2024【G12】 |
+> | GoDaddy Inc. (GDDY) | FY 2018 – 2024【G13】 |
+> | Light & Wonder, Inc. (LNWO) | FY 2018 – 2024【G14】 |
+> | Tenable Holdings, Inc. (TENB) | FY 2018 – 2024【G15】 |
+> | CrowdStrike Holdings, Inc. (CRWD) | FY 2019 – 2024【G16】 |
+> | Pinterest, Inc. (PINS) | FY 2019 – 2024【G17】 |
+> | PagerDuty, Inc. (PD) | FY 2019 – 2024【G18】 |
+> | Tyler Technologies Inc. (TYL) | FY 2019 – 2024【G19】 |
+> | Zoom Communications, Inc. (ZM) | FY 2019 – 2024【G20】 |
+> | BILL Holdings, Inc. (BILL) | FY 2020 – 2024【G21】 |
+> | Palantir Technologies Inc. (PLTR) | FY 2020 – 2024【G22】 |
+>
+> These 22 companies are the ones that explicitly named Amazon Web Services as a supplier for hosting their platforms in the filings captured by the graph. (The graph notes that 18 additional companies also match the pattern, but they are not shown in the excerpt.)
+
+```
+plan: cross_company, 1 steps
+graph: facts, 40 results
+vector: 3 passages (companies matched to the question's unknowns: ADSK, HUBS, VEEV, WK, WDAY, RPD, TWLO, MDB, OKTA, RNG, SNAP, DBX, GDDY, LNWO, TENB)
+vector: 2 passages from companies without a matching graph fact: SPT, DUOL
+claim check: uncited 1
+```
+</details>
+
+<details><summary>Q9: How did Palo Alto Networks' named competitors change from 2015 to 2024?</summary>
+
+> **Palo Alto Networks – competitors named in its 10‑K filings**
+>
+> | Fiscal year (filing) | Competitors named (as listed by Palo Alto Networks) | What changed vs. the prior year |
+> |----------------------|------------------------------------------------------|---------------------------------|
+> | **FY2015** | Check Point Software Technologies Ltd., Cisco Systems, Inc., FireEye, Inc., Fortinet, Inc., Gen Digital Inc. (Symantec), Hewlett‑Packard, Intel Corporation, International Business Machines Corp., Juniper Networks, Inc. | – (first year shown) |
+> | **FY2016** | Check Point, Cisco, FireEye, Fortinet, Gen Digital, Intel, IBM, Juniper Networks | Dropped: Hewlett‑Packard |
+> | **FY2017** | Check Point, Cisco, FireEye, Fortinet, Gen Digital, Juniper Networks | Dropped: Intel, IBM |
+> | **FY2018** | Check Point, Cisco, FireEye, Fortinet, Gen Digital, Juniper Networks | No change |
+> | **FY2019** | Check Point, Cisco, FireEye, Fortinet, Gen Digital, Juniper Networks | No change |
+> | **FY2020** | Check Point, Cisco, CrowdStrike Holdings, Inc., Fortinet, Zscaler, Inc. | Added: CrowdStrike, Zscaler – Dropped: FireEye, Gen Digital, Juniper |
+> | **FY2021** | Check Point, Cisco, CrowdStrike, Fortinet, Juniper Networks, Zscaler | Added: Juniper (re‑added) |
+> | **FY2022** | Check Point, Cisco, CrowdStrike, Fortinet, Zscaler | Dropped: Juniper |
+> | **FY2023** | Check Point, Cisco, CrowdStrike, Fortinet, Microsoft Corp., Zscaler | Added: Microsoft – (others unchanged) |
+> | **FY2024** | Alphabet Inc., Check Point, Cisco, CrowdStrike, Fortinet, Microsoft Corp., Wiz, Zscaler | Added: Alphabet, Wiz – (others unchanged) |
+>
+> **Sources**
+>
+> - Year‑by‑year summary table showing the competitor lists and the added/dropped companies for each fiscal year [Y1‑Y10].
+> - The individual graph facts that underpin the summary (e.g., Fortinet [G1], Zscaler [G2], CrowdStrike [G3], etc.) confirm the years each competitor was listed.  
+>
+> Thus, from FY2015 to FY2024 Palo Alto Networks’ disclosed competitors shifted from a broad set that included large hardware vendors (HP, Intel, IBM) and early security players (FireEye, Gen Digital) to a more focused list dominated by pure‑play security firms (CrowdStrike, Zscaler, Wiz) and large cloud/tech platforms (Microsoft, Alphabet).
+
+```
+plan: change_over_time, 1 steps
+graph: by_year, 20 results
+vector: 5 passages (companies named in the question: PANW)
+claim check: uncited 11
+```
+</details>
+
+<details><summary>Q10: When did companies start describing AI as a risk, and how widespread is it by 2024?</summary>
+
+> **When the risk was first mentioned**
+>
+> - The earliest 10‑K filing that states AI‑related risk is Microsoft’s FY 2018 filing (Item 1A Risk Factors) 【G1】【P4】.  
+> - No earlier fiscal‑year filings in the graph contain a “faces risk AI” statement, so the description of AI as a risk first appears in FY 2018.
+>
+> **How widespread it is by FY 2024**
+>
+> - By the FY 2024 filing season, **79 of the 96 companies represented in the graph** (about 82 %) have a “faces risk AI” statement in their 10‑K. This is shown in the year‑by‑year summary for FY 2024 【Y7】.  
+> - The FY 2024 list includes many of the large‑tech firms (e.g., Adobe, Alphabet, Autodesk, Oracle, Reddit, etc.) and the six companies shown in the excerpt (Microsoft, Five9, Salesforce, Workday, Adobe, Autodesk) 【G1‑G6】.
+>
+> **Summary**
+>
+> - AI was first called out as a risk in FY 2018 (Microsoft).  
+> - Within six years the risk description had spread to the majority of the surveyed companies – 79 of 96 (≈ 82 %) by FY 2024.
+
+```
+plan: change_over_time, 1 steps
+graph: by_year, 82 results
+vector: 5 passages (companies matched to the question's unknowns: MSFT, FIVN, CRM, WDAY, ADBE, ADSK, PLTR, IOT, NOW, ZETA, ADP, GOOGL, APP, TEAM, BILL)
+claim check: cited_elsewhere 3, uncited 3
+```
+</details>
+
+<details><summary>Q11: How did Alphabet's reported business segments change between 2015 and 2024?</summary>
+
+> **Alphabet’s reported business‑segment lineup (as stated in its 10‑K filings)**  
+>
+> | Fiscal year (filing) | Segments reported | Change from prior year |
+> |----------------------|-------------------|------------------------|
+> | FY 2015 | Google, Other Bets | – (first year shown) |
+> | FY 2016 | Google, Other Bets | no change |
+> | FY 2017 | Google, Other Bets | no change |
+> | FY 2018 | Google, Other Bets | no change |
+> | FY 2019 | Google, Other Bets | no change |
+> | FY 2020 | Google Cloud, Google Services, Other Bets | **added** Google Cloud & Google Services; **dropped** Google |
+> | FY 2021 | Google Cloud, Google Services, Other Bets | no change |
+> | FY 2022 | Google Cloud, Google Services, Other Bets | no change |
+> | FY 2023 | Google Cloud, Google Services, Other Bets | no change |
+> | FY 2024 | Google Cloud, Google Services, Other Bets | no change |
+>
+> **Summary**
+>
+> - From FY 2015 through FY 2019 Alphabet reported two segments: **Google** and **Other Bets**.  
+> - Beginning with the FY 2020 filing, the company re‑organized its reporting: **Google** was removed as a reportable segment and replaced by two new segments, **Google Cloud** and **Google Services**, while **Other Bets** continued.  
+> - The three‑segment set (Google Cloud, Google Services, Other Bets) remained unchanged through FY 2024.
+>
+> *Sources: year‑by‑year summary rows Y1‑Y10.*
+
+```
+plan: change_over_time, 1 steps
+graph: by_year, 4 results
+vector: 5 passages (companies named in the question: GOOGL)
+claim check: uncited 13
+```
+</details>
+
+<details><summary>Q12: Which companies name Accenture as a partner, and which name it as a competitor?</summary>
+
+> **Partner – Accenture**
+>
+> - **Guidewire Software, Inc.** – Guidewire lists Accenture as a partner in its FY 2015 filing 【G1】.
+>
+> **Competitor – Accenture**
+>
+> - **Guidewire Software, Inc.** – Guidewire also lists Accenture as a competitor in its FY 2015‑2016 filings 【G1】.
+
+```
+plan: multi_hop, 2 steps
+graph: facts, 1 results
+vector: 2 passages (companies matched to the question's unknowns: GWRE)
+claim check: no problems found
+```
+</details>
+
+<details><summary>Q13: Which companies say their products integrate with ServiceNow?</summary>
+
+> The following companies state in their 10‑K filings that their products integrate with ServiceNow — each entry shows the fiscal years in which the company made that statement:
+>
+> | Company (ticker) | Fiscal years the integration is mentioned |
+> |------------------|--------------------------------------------|
+> | Five9, Inc. (FIVN) | FY2017, FY2018, FY2019, FY2020, FY2021, FY2022, FY2023, FY2024【G1】 |
+> | Okta, Inc. (OKTA) | FY2017‑FY2024 (8 filing years)【G2】 |
+> | PagerDuty, Inc. (PD) | FY2019‑FY2024 (6 filing years)【G3】 |
+> | Qualys, Inc. (QLYS) | FY2016‑FY2021 (6 filing years)【G4】 |
+> | Rapid7, Inc. (RPD) | FY2017‑FY2022 (6 filing years)【G5】 |
+> | Dynatrace, Inc. (DT) | FY2020‑FY2023 (4 filing years)【G6】 |
+> | DocuSign, Inc. (DOCU) | FY2022‑FY2024 (3 filing years)【G7】 |
+> | UiPath, Inc. (PATH) | FY2021‑FY2023 (3 filing years)【G8】 |
+> | Zoom Video Communications, Inc. (ZM) | FY2022‑FY2024 (3 filing years)【G9】 |
+> | Box, Inc. (BOX) | FY2023‑FY2024 (2 filing years)【G10】 |
+> | RingCentral, Inc. (RNG) | FY2024 (1 filing year)【G11】 |
+> | Varonis Systems, Inc. (VRNS) | FY2024 (1 filing year)【G12】 |
+>
+> All 12 companies listed above are the ones that, in the direction “as asked”, explicitly state that they integrate with ServiceNow in their SEC 10‑K filings.
+
+```
+plan: cross_company, 1 steps
+graph: facts, 12 results
+vector: 4 passages (companies matched to the question's unknowns: FIVN, OKTA, PD, QLYS, RPD, DT, DOCU, PATH, ZM, BOX, RNG, VRNS)
+vector: 1 passages from companies without a matching graph fact: NOW
+claim check: uncited 2
+```
+</details>
+
+<details><summary>Q14: Which companies are named as partners by the most filers?</summary>
+
+> **Companies that appear most often as “partners” in other firms’ 10‑K filings (as the partner named by the filer)**  
+>
+> | Rank | Partner named | Number of filers that name it |
+> |------|---------------|------------------------------|
+> | 1 | **Microsoft Corp.** | 32 filers (e.g., MDB, VRNS, TYL, …, NTNX)【G1】 |
+> | 2 | **Alphabet Inc.** (Google) | 27 filers (e.g., MDB, ZM, WK, …, INTU)【G2】 |
+> | 3 | **Amazon Web Services** | 21 filers (e.g., MDB, WDAY, TYL, …, FTNT)【G3】 |
+> | 4 | **Amazon** (the retail/cloud company) | 15 filers (e.g., DT, ZM, WK, …, AI)【G4】 |
+> | 5 | **IBM** | 15 filers (e.g., VRNS, TDC, QLYS, …, ADBE)【G5】 |
+>
+> These counts come directly from the graph facts for the pattern `?x PARTNERS_WITH ?partner`, which list how many different companies (the “filers”) explicitly state each partner in their FY 10‑K filings. No other companies have a higher count in the extracted data.
+
+```
+plan: cross_company, 1 steps
+graph: ranked, 452 results
+vector: 5 passages (no company filter)
+claim check: no problems found
+```
+</details>
+
+<details><summary>Q15: Which companies did Tyler Technologies acquire in fiscal 2021?</summary>
+
+> Tyler Technologies reported acquiring the following seven companies in its FY 2021 10‑K [as‑asked] facts:
+>
+> 1. Arx Inc. — “acquired all of the equity interest of Arx” [G1]  
+> 2. Courthouse Technologies, Ltd. — “the 2019 acquisition of Courthouse Technologies, Ltd.” (referenced in the FY 2021 filing) [G2]  
+> 3. DataSpec, Inc. — “Glass Arc, Inc. (dba ReadySub) and DataSpec, Inc.” [G3]  
+> 4. Glass Arc, Inc. — “completed two acquisitions, Glass Arc, Inc.” [G4]  
+> 5. NIC, Inc. — “we acquired NIC, Inc.” [G5]  
+> 6. Ultimate Information Systems, Inc. — “acquired all the equity interest of Ultimate Information Systems, Inc.” [G6]  
+> 7. VendEngine, Inc. — “we acquired VendEngine, Inc.” [G7]
+>
+> All seven acquisitions are stated in Tyler Technologies’ FY 2021 10‑K filing.
+
+```
+plan: relationship, 1 steps
+graph: facts, 7 results
+vector: 5 passages (companies named in the question: TYL)
+claim check: uncited 2
+```
+</details>
+
+<details><summary>Q16: Which companies acquired a company they had earlier named as a competitor?</summary>
+
+> **Companies that later acquired a firm they had previously named as a competitor (as recorded in their 10‑K filings):**
+>
+> | Acquirer (filing ticker) | Competitor named (target) | Years the competitor was named | Years the target was acquired |
+> |---|---|---|---|
+> | Microsoft Corp. (MSFT) | Activision Blizzard | FY2015‑2019 (as asked)【G1】 | FY2021‑2024 (as asked)【G1】 |
+> | RingCentral, Inc. (RNG) | AT&T | FY2015‑2024 (as asked)【G2】 | FY2017 (as asked)【G2】 |
+> | RingCentral, Inc. (RNG) | Mitel Networks Corp. | FY2015‑2024 (as asked)【G3】 | FY2024 (as asked)【G3】 |
+> | Intuit Inc. (INTU) | Credit Karma | FY2017‑2020 (as asked)【G4】 | FY2020‑2023 (as asked)【G4】 |
+> | Adobe Inc. (ADBE) | Marketo | FY2016‑2017 (as asked)【G5】 | FY2018‑2021 (as asked)【G5】 |
+> | Open Text Corp. (OTEX) | EMC Corp. | FY2015‑2016 (as asked)【G6】 | FY2017‑2021 (as asked)【G6】 |
+> | Open Text Corp. (OTEX) | Hewlett‑Packard (HP) | FY2015 (as asked)【G7】 | FY2016‑2021 (as asked)【G7】 |
+> | Gen Digital Inc. (GEN) | Avast | FY2020‑2022 (as asked)【G8】 | FY2022‑2024 (as asked)【G8】 |
+> | Guidewire Software, Inc. (GWRE) | ISCS, Inc. | FY2015‑2016 (as asked)【G9】 | FY2017‑2019 (as asked)【G9】 |
+> | Light & Wonder, Inc. (LNWO) | NYX | FY2015‑2016 (as asked)【G10】 | FY2017‑2019 (as asked)【G10】 |
+> | Adobe Inc. (ADBE) | Figma | FY2019‑2020 (as asked)【G11】 | FY2022‑2023 (as asked)【G11】 |
+> | Light & Wonder, Inc. (LNWO) | DEQ Systems Corp. | FY2015 (as asked)【G12】 | FY2017‑2018 (as asked)【G12】 |
+>
+> All 12 graph facts that include both a **COMPETES_WITH** link and an **ACQUIRED** link for the same pair are listed above, with the fiscal‑year ranges in which each relationship was stated in the companies’ 10‑K filings.
+
+```
+plan: multi_hop, 2 steps
+graph: facts, 12 results
+vector: 5 passages (companies matched to the question's unknowns: MSFT, RNG, INTU, ADBE, OTEX, GEN, GWRE, LNWO)
+claim check: no problems found
+```
+</details>
+
+<details><summary>Q17: Which companies describe risks tied to Israel, and how did that change after the October 2023 war?</summary>
+
+> **Companies that name Israel‑related risks in their 10‑K risk factors**
+>
+> | Fiscal year of the filing | Companies that state a risk that is linked to Israel (as shown by the graph facts) |
+> |---------------------------|--------------------------------------------------------------------------------------|
+> | **FY 2023** (filings covering 2022‑2023) | Autodesk, Inc.; DoubleVerify Holdings, Inc.; JFrog Ltd; MongoDB, Inc.; Palantir Technologies Inc.; Palo Alto Networks Inc.; Paycom Software, Inc.; ZoomInfo Technologies Inc.; AppLovin Corp; Cloudflare, Inc.; Flutter Entertainment plc; Fortinet, Inc.; GoDaddy Inc.; Light & Wonder, Inc.; RingCentral, Inc.; Roblox Corp; VEEVA SYSTEMS INC; and 4 other companies in the graph (total 19)【Y1】 |
+> | **FY 2024** (filings covering 2023‑2024, after the October 2023 war) | Autodesk, Inc.; DoubleVerify Holdings, Inc.; JFrog Ltd; MongoDB, Inc.; Palantir Technologies Inc.; Palo Alto Networks Inc.; Paycom Software, Inc.; ZoomInfo Technologies Inc.; AppLovin Corp; Elastic N.V.; Guidewire Software, Inc.; OPEN TEXT CORP; Tenable Holdings, Inc.; VARONIS SYSTEMS INC (and a total of 15 companies in the graph)【Y2】 |
+>
+> **How the list changed after the October 2023 war**
+>
+> * **New entrants in FY 2024** – The following companies added Israel‑related risk disclosures in their FY 2024 10‑Ks (they were not listed in the FY 2023 set):  
+>   * Elastic N.V.  
+>   * Guidewire Software, Inc.  
+>   * OPEN TEXT CORP  
+>   * Tenable Holdings, Inc.  
+>   * VARONIS SYSTEMS INC  
+>
+> * **Companies that dropped out in FY 2024** – These firms were in the FY 2023 set but did not appear with an Israel‑related risk statement in the FY 2024 filings (according to the graph):  
+>   * Cloudflare, Inc.  
+>   * Flutter Entertainment plc  
+>   * Fortinet, Inc.  
+>   * GoDaddy, Inc.  
+>   * RingCentral, Inc.  
+>   * Roblox Corp  
+>   * VEEVA SYSTEMS INC  
+>
+> * **Companies that remained** – Autodesk, DoubleVerify, JFrog, MongoDB, Palantir, Palo Alto Networks, Paycom, ZoomInfo, and AppLovin continued to describe Israel‑related risks in both FY 2023 and FY 2024 filings【G1‑G13】.
+>
+> **Summary**
+>
+> The set of firms that explicitly mention Israel‑related risks shifted after the October 2023 war: five new companies introduced such disclosures in FY 2024, while seven companies that had done so in FY 2023 did not include them in FY 2024. The total number of companies with Israel‑related risk statements fell from 19 in FY 2023 to 15 in FY 2024.
+
+```
+plan: change_over_time, 2 steps
+graph: by_year, 84 results
+vector: 5 passages (companies matched to the question's unknowns: ADSK, DV, FROG, MDB, PLTR, PANW, PAYC, VRNS, GTM, APP, NET, ESTC, FLUT, FTNT, GDDY)
+claim check: cited_elsewhere 1, uncited 5
+```
+</details>
+
+<details><summary>Q18: How did EPAM describe the risks of its operations in Ukraine, Belarus and Russia from 2015 to 2024?</summary>
+
+> **EPAM’s description of the risks to its operations in Ukraine, Belarus and Russia, as stated in its 10‑K filings, evolved as follows:**
+>
+> | Fiscal year (filing) | How the risk was described | Source |
+> |----------------------|----------------------------|--------|
+> | **FY2015** (10‑K) | “Our operations may be adversely affected by ongoing conflict in Ukraine.” The filing also noted the broader uncertainty in Ukraine, Russia and the region caused by military activities and sanctions. | [P2] |
+> | **FY2016** (10‑K) | EPAM listed “taxation and repatriation of foreign subsidiary earnings” as a risk that could affect earnings from its subsidiaries in **Belarus, Ukraine and Russia** (and other jurisdictions). | [G3] |
+> | **FY2018** (10‑K) | Two new operational‑risk items were added: <br>• “Banking crisis, bankruptcy or insolvency of banks” – a risk that could affect its operations in **Belarus, Ukraine and Russia**. <br>• “Forced subsidiary liquidation for formal legal non‑compliance” – a risk that could force subsidiaries in **Belarus, Ukraine and Russia** into liquidation. | [G1][G2] |
+> | **FY2019** (10‑K) | The filing warned that “continuing military activities in Ukraine” and the related economic‑sanctions environment create “ongoing economic uncertainty in Ukraine, Russia and other markets” that could materially affect operations and service delivery. | [P4] |
+> | **FY2021** (10‑K) | EPAM stated that “instability in geographies where we have significant operations and personnel… could have a material adverse effect on our business,” specifically calling out the “military action … against Ukraine” and the resulting sanctions and tensions affecting **Ukraine, Belarus and Russia**. | [P1] |
+> | **FY2022** (10‑K) | The company repeated that “instability in geographies where we have significant operations… could have a material adverse effect,” emphasizing “the current events in the regions… (Ukraine, Belarus, Russia) … pose security risks to our people, facilities, operations and infrastructure.” | [P5] |
+> | **FY2024** (10‑K) | EPAM described the “invasion of Ukraine and the resulting war” as having (and potentially continuing to have) a material adverse effect on its personnel, business and finances, noting that it still has “significant operations and personnel in Ukraine and Belarus” and that escalation could jeopardize operations in **Belarus** as well as Ukraine. | [P3] |
+>
+> **Summary of the evolution**
+>
+> 1. **2015‑2016:** The focus was on **conflict‑related disruption** (ongoing war in Ukraine) and **tax/repatriation issues** for subsidiaries in the three countries.  
+> 2. **2018:** Added **financial‑system risks** (banking crises) and **legal‑compliance risks** (possible forced liquidation) that specifically concern subsidiaries in Ukraine, Belarus and Russia.  
+> 3. **2019‑2021:** Shifted to a broader **geopolitical‑instability narrative**, linking military action, sanctions and civil unrest to material adverse effects on operations in the three markets.  
+> 4. **2022‑2024:** Continued emphasis on **instability and security risks**, with the 2024 filing highlighting the ongoing war’s impact and the potential for further escalation affecting Belarus as well as Ukraine.  
+>
+> These statements are taken directly from EPAM’s 10‑K risk‑factor sections for the fiscal years listed.
+
+```
+plan: change_over_time, 4 steps
+graph: by_year, 3 results
+vector: 5 passages (companies named in the question: EPAM)
+claim check: word_not_in_sources 3, uncited 4
+plan warning: topic 'operations in Ukraine, Belarus and Russia' names Ukraine, Belarus, Russia: matched as risks that CONCERN Ukraine, Belarus, Russia
+```
+</details>
+
+<details><summary>Q19: Which companies emphasize generative AI as a strategic focus, and when did they start?</summary>
+
+> **Companies that state “generative AI” (or “Gen AI”) as a strategic focus in their 10‑K filings, and the fiscal year in which the focus first appears in the filings**
+>
+> | Company (ticker) | First fiscal year the filing mentions generative AI as a focus* |
+> |-------------------|--------------------------------------------------------------|
+> | Salesforce, Inc. (CRM) | FY 2016【G1】 |
+> | Adobe Inc. (ADBE) | FY 2017【G2】 |
+> | Microsoft Corp. (MSFT) | FY 2017【G5】 |
+> | Cadence Design Systems Inc. (CDNS) | FY 2018【G6】 |
+> | GoDaddy Inc. (GDDY) | FY 2018【G4】 |
+> | Autodesk, Inc. (ADSK) | FY 2018【G8】 |
+> | Cognizant Technology Solutions Corp. (CTSH) | FY 2018【G9】 |
+> | DocuSign, Inc. (DOCU) | FY 2019【G10】 |
+> | Block, Inc. (XYZ) | FY 2019【G15】 |
+> | CrowdStrike Holdings, Inc. (CRWD) | FY 2021【G17】 |
+> | C3.ai, Inc. (AI) | FY 2021【G16】 |
+> | Five9, Inc. (FIVN) | FY 2020【G18】 |
+> | Oracle Corp. (ORCL) | FY 2021【G19】 |
+> | RingCentral, Inc. (RNG) | FY 2018【G20】 |
+> | AppLovin Corp. (APP) | FY 2021【G21】 |
+> | Intuit Inc. (INTU) | FY 2020【G11】 |
+> | Open Text Corp. (OTEX) | FY 2018【G12】 |
+> | Parsons Corp. (PSN) | FY 2020【G13】 |
+> | Pegasystems Inc. (PEGA) | FY 2018【G14】 |
+> | Salesforce (CRM) – also listed in computed rows as start FY 2024, but the earliest filing showing generative AI is FY 2016【G1】 |
+>
+> \*The “start fiscal year” is taken from the first year listed in the range of filing years for each graph fact (e.g., “FY2016‑2024” means the focus was first mentioned in FY 2016).  
+>
+> Only the companies shown in the graph facts for the pattern “FOCUSES_ON generative AI” are listed (21 companies total). No additional companies are mentioned in the provided sources.
+
+```
+plan: cross_company, 1 steps
+graph: facts, 71 results
+cypher: the plan cannot express: start year of focus -> 30 rows
+vector: 3 passages (companies matched to the question's unknowns: CRM, ADBE, GOOGL, GDDY, MSFT, CDNS, VRSK, ADSK, CTSH, DOCU, INTU, OTEX, PSN, PEGA, XYZ)
+vector: 2 passages from companies without a matching graph fact: EPAM, ZM
+claim check: uncited 1
+plan warning: the plan cannot express: start year of focus
+```
+</details>
+
+<details><summary>Q20: Which companies depend on distributors such as Ingram Micro, TD Synnex or Arrow for a large share of revenue?</summary>
+
+> Only **Qualys, Inc.** is identified in the filings as relying on a major distributor for its business. The computed rows show that Qualys lists **TD Synnex** as its distributor in multiple filing years (e.g., FY2016‑2022) [C1].  
+>
+> No other companies in the supplied graph facts, computed rows, or passage excerpts name Ingram Micro, TD Synnex, or Arrow as key distributors for a large share of revenue.
+
+```
+plan: cross_company, 1 steps
+graph: facts, 357 results
+cypher: the plan cannot express: large share of revenue -> 7 rows
+vector: 5 passages (companies matched to the question's unknowns: ADP, ADSK, XYZ, FTNT, HUBS, GOOGL, META, MTCH, AAPL, PANW, RNG, ZM, TTWO, MSFT, TDC)
+vector: 0 passages from companies without a matching graph fact
+claim check: no problems found
+plan warning: the plan cannot express: large share of revenue
+```
+</details>
+
+<details><summary>Q21: Which companies name CrowdStrike as a competitor but not Palo Alto Networks?</summary>
+
+> **Companies that list CrowdStrike Inc. as a competitor but do not list Palo Alto Networks Inc. as a competitor (according to the “as‑asked” direction in the filings):**
+>
+> - SentinelOne, Inc. — states it competes with CrowdStrike (​G2)【G2】  
+> - Microsoft Corp. — states it competes with CrowdStrike (​G3)【G3】  
+> - Qualys, Inc. — states it competes with CrowdStrike (​G4)【G4】  
+> - Tenable Holdings, Inc. — states it competes with CrowdStrike (​G5)【G5】  
+> - Fortinet, Inc. — states it competes with CrowdStrike (​G6)【G6】  
+> - Elastic N.V. — states it competes with CrowdStrike (​G7)【G7】  
+> - Gen Digital Inc. — states it competes with CrowdStrike (​G8)【G8】  
+> - OpenText Corp. — states it competes with CrowdStrike (​G9)【G9】
+>
+> These eight firms mention CrowdStrike as a competitor in their 10‑K filings, while none of them list Palo Alto Networks as a competitor in the same “as‑asked” statements.
+
+```
+plan: cross_company, 1 steps
+graph: facts, 18 results
+cypher: the plan cannot express: exclude companies that also name Palo Alto Networks as a competitor -> 3 rows
+vector: 5 passages (companies matched to the question's unknowns: PANW, S, MSFT, QLYS, TENB, FTNT, ESTC, GEN, OTEX, RPD)
+vector: 0 passages from companies without a matching graph fact
+claim check: uncited 1
+plan warning: the question excludes something ('not'); the plan cannot express exclusions, so results ignore that part
+plan warning: the plan cannot express: exclude companies that also name Palo Alto Networks as a competitor
+```
+</details>
+
+<details><summary>Q22: How much revenue did Grand Theft Auto VI generate for Take-Two through fiscal 2024?</summary>
+
+> The filings do not provide any figure for revenue from **Grand Theft Auto VI** through fiscal 2024. The only references to the upcoming title note that it is planned for release in the fall of calendar 2025 and that a trailer was released in December 2023, but no revenue amount is disclosed for it in the FY2024 10‑K 【P5】. Therefore, the amount of revenue Grand Theft Auto VI generated for Take‑Two through fiscal 2024 is not stated in the available filing passages.
+
+```
+plan: descriptive, 0 steps
+graph: none, 0 results
+cypher: a step of the question was dropped as invalid -> 0 rows
+vector: 5 passages (companies named in the question: TTWO)
+claim check: no problems found
+plan warning: step Take-Two -[]-> Grand Theft Auto VI: no relation fits, step dropped
+```
+</details>
+
+<details><summary>Q23: How much did Microsoft pay to acquire OpenAI, and when?</summary>
+
+> The filings provided do not state that Microsoft acquired Open AI, nor do they give any amount paid or a date for such a transaction. The passages describe a partnership and Azure as OpenAI’s exclusive cloud provider, but no acquisition is mentioned.
+
+```
+plan: relationship, 1 steps
+graph: facts, 0 results
+vector: 5 passages (companies named in the question: MSFT)
+claim check: uncited 1
+```
+</details>
+
+<details><summary>Q24: What does Veeva say about foreign-currency and interest-rate risk in Item 7A of its FY2024 10-K?</summary>
+
+> **Foreign‑currency risk (Item 7A, FY2024 filing)**  
+> Veeva states that its results of operations and cash flows can be affected by fluctuations in foreign‑currency exchange rates – especially the Euro, Japanese Yen, Canadian Dollar, British Pound Sterling and Chinese Yuan. It notes that for the fiscal year ended January 31, 2025 (the most recent year presented in the FY2024 filing), roughly 83 % of its revenues and 81 % of its expenses were denominated in U.S. dollars. The company also experiences periodic re‑measurement of monetary balances in non‑functional currencies, which can impact net income. Veeva engages in hedging of foreign‑currency transactions and may, in the future, hedge selected significant transactions or net monetary exposures denominated in non‑USD currencies. Realized and unrealized foreign‑currency gains and losses were immaterial for both FY2025 and FY2024 [ P1 ].  
+>
+> **Interest‑rate risk (Item 7A, FY2024 filing)**  
+> Veeva explains that its cash equivalents and marketable‑securities portfolio is subject to market risk from changes in interest rates, which could affect results of operations. Fixed‑rate securities could lose market value if rates rise, while floating‑rate securities could earn less if rates fall. Because the securities are classified as “available for sale,” gains or losses are not recognized unless the securities are sold before maturity or the decline is other‑than‑temporary. The company quantifies its sensitivity: an immediate 100‑basis‑point increase in rates would have reduced the market value of its investment portfolio by about $58 million as of January 31, 2025; a 100‑basis‑point decrease would have increased the value by the same amount. This estimate is based on a sensitivity model measuring market‑value changes from interest‑rate movements [ P2 ].
+
+```
+plan: descriptive, 0 steps
+graph: none, 0 results
+vector: 2 passages (companies named in the question: VEEV)
+claim check: no problems found
+```
+</details>
+
+<details><summary>Q25: In its FY2024 MD&A, what does Microsoft say drove Intelligent Cloud revenue growth?</summary>
+
+> Microsoft says that its Intelligent Cloud revenue growth was “driven by Azure and other cloud services” – with Azure’s growth coming from higher consumption‑based services (and the associated scaling of its AI infrastructure)【P1】.
+
+```
+plan: descriptive, 0 steps
+graph: none, 0 results
+vector: 5 passages (companies named in the question: MSFT)
+claim check: no problems found
+```
+</details>
