@@ -37,7 +37,7 @@ import argparse
 from dataclasses import dataclass, field
 
 from sec10k.embeddings import get_embed_model
-from sec10k.graph.store import get_graph_store
+from sec10k.graph.store import shared_graph_store
 from sec10k.ingest.embed import INDEX_NAME
 from sec10k.ingest.loader import SECTION_TITLES
 
@@ -170,7 +170,7 @@ def search(text: str, k: int = 10, tickers: list[str] | None = None,
     company may contribute, so a cross-company question shows several companies instead of
     one wordy filer. Year-over-year copies are grouped (see the module doc).
     """
-    store = get_graph_store()
+    store = shared_graph_store()
     vec = get_embed_model().get_query_embedding(text)
     flt = Filters(tickers, year_from, year_to, sections)
     # A per-company cap discards many candidates (often near-copies from one or two filers),

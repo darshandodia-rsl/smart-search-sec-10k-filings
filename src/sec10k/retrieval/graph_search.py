@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 
 from sec10k.graph.entity_embed import keyword_hits, nearest
 from sec10k.graph.schema import VALIDATION_SCHEMA
-from sec10k.graph.store import get_graph_store
+from sec10k.graph.store import shared_graph_store
 from sec10k.ingest.loader import SECTION_TITLES
 from sec10k.retrieval.query import ANY_SEP, SYMMETRIC, TOPIC_TYPES, QueryPlan, any_of, understand
 
@@ -580,7 +580,7 @@ def search(plan: QueryPlan) -> GraphResult:
     res = GraphResult(plan, "none")
     if not plan.steps:
         return res
-    store = get_graph_store()
+    store = shared_graph_store()
     c = compile_plan(plan, store, res.warnings)
     if plan.rank_by and not plan.compare_years:  # a change question is answered year by year
         res.mode = "ranked"

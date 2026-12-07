@@ -39,7 +39,7 @@ from sec10k.config import GEOGRAPHY_ALIASES
 from sec10k.graph.entity_embed import nearest
 from sec10k.graph.facts import entity_id, geography_name, load_entity_map
 from sec10k.graph.schema import ENTITY_TYPES, RELATION_TYPES, VALIDATION_SCHEMA
-from sec10k.graph.store import get_graph_store
+from sec10k.graph.store import shared_graph_store
 from sec10k.resolve.keys import corpus_product_id, rule_key
 from sec10k.resolve.names import alias_keys
 
@@ -184,7 +184,7 @@ class Linker:
     @cached_property
     def corpus_nodes(self) -> dict[str, tuple[str, str]]:
         """Ticker -> (node id, name) of every corpus company's structural node in Neo4j."""
-        rows = get_graph_store().structured_query(
+        rows = shared_graph_store().structured_query(
             "MATCH (c:Company) WHERE c.ticker IS NOT NULL RETURN c.ticker AS t, c.id AS id, c.name AS name")
         return {r["t"]: (r["id"], r["name"]) for r in rows}
 
@@ -267,7 +267,7 @@ class Linker:
         Whole words only and case as written ("China", "EU"), so "US" never matches "us".
         Longest names are tried first, so "Greater China" wins over "China".
         """
-        names = {r["name"] for r in get_graph_store().structured_query(
+        names = {r["name"] for r in shared_graph_store().structured_query(
             "MATCH (g:Geography) RETURN g.name AS name")}
         with GEOGRAPHY_ALIASES.open() as f:
             names |= {r["name"] for r in csv.DictReader(f)}
@@ -283,7 +283,7 @@ class Linker:
 
     def _exists(self, node_id: str) -> bool:
         """True if a node with this id is in the graph (a name may be mapped but not loaded)."""
-        return bool(get_graph_store().structured_query(
+        return bool(shared_graph_store().structured_query(
             "MATCH (n:__Node__ {id: $id}) RETURN 1 LIMIT 1", param_map={"id": node_id}))
 
 

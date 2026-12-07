@@ -33,7 +33,7 @@ import time
 from dataclasses import dataclass, field
 
 from sec10k.embeddings import get_embed_model
-from sec10k.graph.store import get_graph_store
+from sec10k.graph.store import shared_graph_store
 from sec10k.retrieval import claim_check, graph_search, text_to_cypher, vector_search
 from sec10k.retrieval.graph_search import GraphResult
 from sec10k.retrieval.query import QueryPlan, understand
@@ -128,7 +128,7 @@ def _tokens(text: str) -> int:
 
 def _graph_coverage() -> int:
     """How many companies have extracted facts in the graph (the rest are text-only so far)."""
-    return get_graph_store().structured_query(
+    return shared_graph_store().structured_query(
         "MATCH ()-[r:FACES_RISK]->() RETURN count(DISTINCT r.ticker) AS n")[0]["n"]
 
 
