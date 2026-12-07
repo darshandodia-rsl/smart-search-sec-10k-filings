@@ -30,6 +30,7 @@ SONNET_ALLOWANCE = STATE_DIR / "sonnet_allowance.json"  # the user's current day
 LOGS_DIR = DATA / "logs"                             # logs of long-running jobs
 EXTRACTION_LOG = LOGS_DIR / "extraction.log"         # the extraction runner's full log
 EXTRACTION_EVENTS = LOGS_DIR / "extraction_events.jsonl"  # notable run events, one JSON object per line
+API_REQUEST_LOG = LOGS_DIR / "api_requests.jsonl"   # one JSON object per /query request (API, Phase 7)
 PROFILE_DIR = DATA / "profile"                       # output of the corpus profiling scripts
 HEADINGS_DIR = DATA / "headings"                     # cached bold/italic blocks per filing
 ENTITIES_DIR = DATA / "entities"                     # raw GLiNER entities per filing (tier 3, never edited)
@@ -73,6 +74,11 @@ def load_manifest() -> pd.DataFrame:
 NEO4J_URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")
 NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
 NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "")
+
+# Where the API server listens (see api/app.py). 127.0.0.1 keeps it on this machine only;
+# the API has no login, so only change the host if you mean to expose it.
+API_HOST = os.getenv("API_HOST", "127.0.0.1")
+API_PORT = int(os.getenv("API_PORT", "8000"))
 
 
 def load_companies() -> pd.DataFrame:
