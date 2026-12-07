@@ -28,6 +28,7 @@ Run from the project root:
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -96,7 +97,8 @@ class LinkedEntity:
 class Step:
     """One triple of the question's graph pattern.
 
-    `subject` / `object` are a variable ("?x") or the text of an entity in the plan.
+    `subject` / `object` are a variable ("?x"), the text of an entity in the plan, or several
+    entity texts joined by ANY_SEP, meaning any of them ("Ingram Micro | TD Synnex | Arrow").
     `relations`: the relation names the step allows (one or more, all valid in the schema).
     `both_ways`: for COMPETES_WITH / PARTNERS_WITH only, the plan could not tell which side
     states it (see `orient_symmetric`), so statements in both directions count as answers.
@@ -311,6 +313,8 @@ def check_steps(raw_steps: list[dict], entities: list[LinkedEntity],
         either topic type for a risk or theme (both are matched by meaning), else any type."""
         if term.startswith("?"):
             return var_types.setdefault(term, set(all_types))
+        if ANY_SEP in term:
+            return set().union(*(types_of(p) for p in any_of(term)))
         e = by_text.get(term)
         if e and e.label:
             return {e.label}
@@ -376,6 +380,14 @@ def derive_qtype(steps: list[Step], compare_years: bool) -> str:
 # Relations either company may state about the other; matched in both directions by graph
 # search, and checked against the plan's "stated_by" (see `orient_symmetric`).
 SYMMETRIC = {"COMPETES_WITH", "PARTNERS_WITH"}
+# A step end naming several entities, any of which fits ("distributors such as Ingram Micro, TD
+# Synnex or Arrow"), is kept as one term with the names joined by ANY_SEP; see `any_of`.
+ANY_SEP = " | "
+
+
+def any_of(term: str) -> list[str]:
+    """The entity texts in a step end: several for an "any of these" end, else just the term."""
+    return [p for p in term.split(ANY_SEP) if p] if ANY_SEP in term else [term]
 
 # Words that exclude something ("outside the U.S.", "except Microsoft"). Pattern steps can
 # only say what must be there, so a question with one of these gets a warning. Short forms
@@ -549,6 +561,7 @@ def _clean_shapes(raw: dict) -> dict:
     `rank_by` that is not a string is ignored, so a malformed reading gives a weaker plan
     instead of a crash. An entity "type" and a step "relation" keep only text values, and
     "compare_years" is true only for true or the word "true" ("false" in quotes is false).
+    A step subject or object given as a list of names becomes one ANY_SEP-joined term.
     """
     def objects(v) -> list[dict]:
         return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
@@ -559,7 +572,13 @@ def _clean_shapes(raw: dict) -> dict:
     out = dict(raw)
     out["entities"] = [{**e, "type": e.get("type") if isinstance(e.get("type"), str) else None}
                        for e in objects(raw.get("entities"))]
-    out["steps"] = [{**s, "relation": texts(s.get("relation"))} for s in objects(raw.get("steps"))]
+    def end(v):
+        """A step end: a list of names (any of them fits) becomes one ANY_SEP-joined term."""
+        names = [x.strip() for x in v if isinstance(x, str) and x.strip()] if isinstance(v, list) else None
+        return ANY_SEP.join(dict.fromkeys(names)) if names else v
+    out["steps"] = [{**s, "relation": texts(s.get("relation")),
+                     "subject": end(s.get("subject")), "object": end(s.get("object"))}
+                    for s in objects(raw.get("steps"))]
     cy = raw.get("compare_years")
     out["compare_years"] = cy is True or (isinstance(cy, str) and cy.strip().lower() == "true")
     out["years"] = raw.get("years") if isinstance(raw.get("years"), dict) else {}
@@ -596,14 +615,14 @@ def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryP
     # Names used in steps but not listed as entities are linked too, with the type their place
     # in the step implies, so a risk named only in a step is still searched as a topic.
     for s in raw["steps"]:
-        for side, term in ((0, s.get("subject")), (2, s.get("object"))):
-            term = str(term or "").strip()
-            if term and not term.startswith("?") and term not in {e.text for e in entities}:
-                e = linker.link(term, _step_type(s["relation"], side))
-                if not e.linked and e.method != "topic":
-                    note = f"; closest: {', '.join(e.candidates)}" if e.candidates else ""
-                    warnings.append(f"'{term}' (named only in a step) not linked to a graph node{note}")
-                entities.append(e)
+        for side, whole in ((0, s.get("subject")), (2, s.get("object"))):
+            for term in any_of(str(whole or "").strip()):
+                if term and not term.startswith("?") and term not in {e.text for e in entities}:
+                    e = linker.link(term, _step_type(s["relation"], side))
+                    if not e.linked and e.method != "topic":
+                        note = f"; closest: {', '.join(e.candidates)}" if e.candidates else ""
+                        warnings.append(f"'{term}' (named only in a step) not linked to a graph node{note}")
+                    entities.append(e)
 
     raw_steps = orient_symmetric(raw["steps"], warnings)
     raw_steps = split_places(raw_steps, entities, linker, warnings)
@@ -662,8 +681,15 @@ def build_plan(question: str, raw: dict, linker: Linker | None = None) -> QueryP
 # --------------------------------------------------------------------------------------
 # Reading the question with an LLM
 # --------------------------------------------------------------------------------------
-QUERY_PROMPT_VERSION = 8   # change when the prompt changes, so the record shows which one ran
+QUERY_PROMPT_VERSION = 9   # change when the prompt changes, so the record shows which one ran
 MAX_ALTERNATIVES = 4       # other wordings kept per topic
+PLAN_TEMPERATURE = 0.0     # plans are structured output: least randomness, so one question gives one plan
+TIMING_SYSTEM = ("You classify one condition from a question about companies' 10-K filings. Answer "
+                 "\"yes\" if the condition is only about time: when something started, first appeared "
+                 "or ended, or how something changed over the years or before / after a date or event. "
+                 "Answer \"no\" for anything else (exclusions, amounts, shares, counts, comparisons "
+                 "between companies). Reply with one word: yes or no.")
+REASK_SAME_ENDS = 3        # this many steps joining the same two ends trigger one follow-up question
 MAX_PARSE_TOKENS = 1000    # answer limit; for gpt-oss this includes its thinking tokens
 
 EXAMPLES = """Example 1
@@ -700,7 +726,29 @@ Question: Which companies say they partner with Snowflake?
 {"entities": [{"text": "Snowflake", "type": "Company"}],
  "steps": [{"subject": "?x", "relation": "PARTNERS_WITH", "object": "Snowflake", "stated_by": "?x"}],
  "years": {"from": null, "to": null}, "compare_years": false, "sections": [],
- "rank_by": null, "unexpressed": null, "topic": "partners"}"""
+ "rank_by": null, "unexpressed": null, "topic": "partners"}
+
+Example 6
+Question: Which companies sell mainly through distributors such as Arrow or Ingram Micro?
+{"entities": [{"text": "Arrow", "type": "Company"}, {"text": "Ingram Micro", "type": "Company"}],
+ "steps": [{"subject": "?x", "relation": "HAS_CUSTOMER", "object": ["Arrow", "Ingram Micro"]}],
+ "years": {"from": null, "to": null}, "compare_years": false, "sections": [],
+ "rank_by": null, "unexpressed": "sell mainly through them", "topic": "sales through distributors"}
+
+Example 7
+Question: Which companies compete with Okta but also partner with it or integrate with its products?
+{"entities": [{"text": "Okta", "type": "Company"}],
+ "steps": [{"subject": "?x", "relation": "COMPETES_WITH", "object": "Okta", "stated_by": "?x"},
+           {"subject": "?x", "relation": ["PARTNERS_WITH", "INTEGRATES_WITH"], "object": "Okta"}],
+ "years": {"from": null, "to": null}, "compare_years": false, "sections": [],
+ "rank_by": null, "unexpressed": null, "topic": "competitors that also partner"}
+
+Example 8
+Question: Which companies name Datadog as a partner, and which name it as a competitor?
+{"entities": [{"text": "Datadog", "type": "Company"}],
+ "steps": [{"subject": "?x", "relation": ["PARTNERS_WITH", "COMPETES_WITH"], "object": "Datadog", "stated_by": "?x"}],
+ "years": {"from": null, "to": null}, "compare_years": false, "sections": [],
+ "rank_by": null, "unexpressed": null, "topic": "partners and competitors"}"""
 
 
 def system_prompt() -> str:
@@ -728,12 +776,19 @@ Return a JSON object with these keys:
   question; never add names from your own knowledge. For a risk or theme, also give "alt": up
   to 4 other short wordings that 10-K filings commonly use for the same thing (the full form of
   an abbreviation or the reverse, close synonyms), e.g. "AI": ["artificial intelligence",
-  "machine learning", "generative AI"]. Never broader or merely related terms. Leave "alt" out
-  for other entity types.
+  "machine learning", "generative AI"]; "generative AI": ["GenAI", "generative artificial
+  intelligence", "large language models"]. Never a broader or merely related term: "AI" or
+  "machine learning" is not another wording of "generative AI". Leave "alt" out for other
+  entity types.
 - "steps": the graph pattern the answer follows, as triples {{"subject", "relation", "object"}}.
   Subject and object are an entity "text" from "entities" or a variable such as "?x" for the
   unknown things the question asks about. Use the same variable for the same unknown across
   steps. "relation" is one relation name, or a list of names when the question allows several.
+  Steps that share a variable must all hold for the same thing (see examples 7 and 8 for when
+  to use one step with a list of relations instead). Subject or object may also be a list of entity texts
+  when any of several named things fits ("distributors such as A, B or C": ["A", "B", "C"]);
+  names given as examples belong in the steps, not only in "entities". A distributor or
+  reseller that sells the filer's products is the filer's customer: HAS_CUSTOMER.
   For a COMPETES_WITH or PARTNERS_WITH step, also give "stated_by": the end of the step (an
   entity text or a variable) whose own 10-K states the relationship. "X's competitors", "who
   does X compete with", "X's partners": X. "Which companies compete with X", "companies that
@@ -775,6 +830,39 @@ class Parsed:
     cached: bool
     backend: str
     model: str
+    reask: str | None = None
+
+
+def same_end_steps(raw: dict) -> list[int]:
+    """Indices of the first group of REASK_SAME_ENDS or more steps that join the same two ends.
+
+    Several steps on one pair mean "all of these relations hold for that pair". A question
+    like "compete with Microsoft but also partner with it, use it as a supplier, or build on
+    its platform" needs competition AND any one of the other three, i.e. two steps, the
+    second with a relation list; the planner sometimes writes one step per relation instead
+    (all four required). Three or more steps on one pair is that shape, and a true three-way
+    "and" is rare, so it is worth one follow-up question.
+    """
+    groups: dict[tuple[str, str], list[int]] = {}
+    for i, s in enumerate(raw.get("steps") or []):
+        if isinstance(s, dict):
+            ends = tuple(" | ".join(v) if isinstance(v, list) else str(v) for v in (s.get("subject"), s.get("object")))
+            groups.setdefault(ends, []).append(i)
+    return next((ix for ix in groups.values() if len(ix) >= REASK_SAME_ENDS), [])
+
+
+def _reask_prompt(question: str, raw: dict, idx: list[int]) -> str:
+    """The follow-up for a reading with many steps on one pair: the question, the first reading,
+    and what to check. The planner either merges the "any of" relations or keeps its reading."""
+    step = raw["steps"][idx[0]]
+    nums = ", ".join(str(i + 1) for i in idx)
+    return (f"Question: {question.strip()}\n\nYour reading:\n{json.dumps(raw)}\n\n"
+            f"Check: steps {nums} all connect {step.get('subject')} and {step.get('object')}, so as "
+            f"written ALL of their relations must hold for the same pair. If the question allows ANY "
+            f"of some of these relations (\"partners with it or integrates with its products\"), "
+            f"merge those into one step with a list of relations, keeping separate only "
+            f"the relations that must all hold. If all of them really must hold, return the reading "
+            f"unchanged. Answer with the JSON object only.")
 
 
 def parse(question: str, backend: str | None = None) -> Parsed:
@@ -783,30 +871,84 @@ def parse(question: str, backend: str | None = None) -> Parsed:
     The same question on the same backend, model and prompt is answered from the disk cache
     at no token cost. An answer that is not a JSON object (invalid JSON, or valid JSON such as
     a list) is not kept in the cache, so the next call asks again; `raw` is None in that case.
+    A reading with several steps on one pair (`same_end_steps`) gets one follow-up question,
+    also cached; `reask` then says what changed.
     """
     from sec10k.extract.llm_extract import call_cached, drop_cached
     from sec10k.llm.providers import get_llm
 
     llm = get_llm(backend)
     system, prompt = system_prompt(), f"Question: {question.strip()}"
-    res = call_cached(llm, system, prompt, MAX_PARSE_TOKENS)
+    res = call_cached(llm, system, prompt, MAX_PARSE_TOKENS, temperature=PLAN_TEMPERATURE)
     data = res.data if isinstance(res.data, dict) else None
     if data is None:
-        drop_cached(llm, system, prompt)
+        drop_cached(llm, system, prompt, temperature=PLAN_TEMPERATURE)
     r = res.response
-    return Parsed(data, r.input_tokens, r.output_tokens, res.cached, r.backend, r.model)
+    parsed = Parsed(data, r.input_tokens, r.output_tokens, res.cached, r.backend, r.model)
+    idx = same_end_steps(data) if data else []
+    if idx:
+        again = _reask_prompt(question, data, idx)
+        res2 = call_cached(llm, system, again, MAX_PARSE_TOKENS, temperature=PLAN_TEMPERATURE)
+        r2 = res2.response
+        parsed.input_tokens += r2.input_tokens
+        parsed.output_tokens += r2.output_tokens
+        parsed.cached = parsed.cached and res2.cached
+        before = len(data.get("steps") or [])
+        if isinstance(res2.data, dict):
+            parsed.raw = res2.data
+            after = len(res2.data.get("steps") or [])
+            parsed.reask = (f"plan re-asked: {len(idx)} steps joined the same two ends; "
+                            f"{before} steps became {after}" if after != before else
+                            f"plan re-asked: {len(idx)} steps joined the same two ends; kept as all-required")
+        else:
+            drop_cached(llm, system, again, temperature=PLAN_TEMPERATURE)
+            parsed.reask = "plan re-asked: the follow-up was not valid JSON; first reading kept"
+    return parsed
+
+
+def timing_only(condition: str, question: str, backend: str | None = None) -> tuple[bool, int]:
+    """Ask the LLM whether an "unexpressed" condition is only about time, and the tokens used.
+
+    "When did they start", "how did it change after the October 2023 war": the plan's year
+    summary answers these from facts that already carry fiscal years, while a model-written
+    Cypher query for them can quietly compute something else (first filing dates, all risks
+    before and after) that the answer then trusts. One short cached call, temperature 0,
+    with its own small system prompt, so the main planning prompt and its cached plans stay
+    as they are. Anything but a clear "yes" counts as no.
+    """
+    from sec10k.extract.llm_extract import call_cached
+    from sec10k.llm.providers import get_llm
+
+    res = call_cached(get_llm(backend), TIMING_SYSTEM,
+                      f"Question: {question.strip()}\nCondition: {condition.strip()}", 200,
+                      temperature=PLAN_TEMPERATURE)
+    r = res.response
+    return r.text.strip().lower().startswith("yes"), 0 if res.cached else r.input_tokens + r.output_tokens
 
 
 def understand(question: str, backend: str | None = None, linker: Linker | None = None) -> tuple[QueryPlan, Parsed]:
     """Read a question with the LLM and turn the reading into a checked QueryPlan.
 
     This is the entry point retrieval uses. If the LLM's answer was not valid JSON, the plan
-    is a descriptive one (vector search only) with a warning.
+    is a descriptive one (vector search only) with a warning. An "unexpressed" condition that
+    is only about time (`timing_only`) is turned into a year-by-year question.
     """
     parsed = parse(question, backend)
     plan = build_plan(question, parsed.raw or {}, linker)
     if parsed.raw is None:
         plan.warnings.insert(0, "the LLM's reading was not valid JSON; falling back to vector search")
+    if parsed.reask:
+        plan.warnings.append(parsed.reask)
+    if plan.unexpressed and plan.steps:
+        timing, used = timing_only(plan.unexpressed, question, backend)
+        parsed.input_tokens += used  # reported with the plan's tokens
+        if timing:
+            # Answered by the year summary, not by text-to-Cypher.
+            plan.warnings = [w for w in plan.warnings if not w.startswith("the plan cannot express")]
+            plan.warnings.append(f"'{plan.unexpressed}' is about time: answered year by year from the "
+                                 "graph facts instead of a computed query")
+            plan.unexpressed, plan.compare_years = None, True
+            plan.qtype = derive_qtype(plan.steps, True)
     return plan, parsed
 
 

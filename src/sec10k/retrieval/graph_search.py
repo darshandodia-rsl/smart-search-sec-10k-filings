@@ -51,7 +51,7 @@ from sec10k.graph.entity_embed import keyword_hits, nearest
 from sec10k.graph.schema import VALIDATION_SCHEMA
 from sec10k.graph.store import get_graph_store
 from sec10k.ingest.loader import SECTION_TITLES
-from sec10k.retrieval.query import SYMMETRIC, TOPIC_TYPES, QueryPlan, understand
+from sec10k.retrieval.query import ANY_SEP, SYMMETRIC, TOPIC_TYPES, QueryPlan, any_of, understand
 
 MAX_ROWS = 5000          # safety limit on raw rows from one query
 MAX_GROUPS = 40          # groups handed on; keeps the answer prompt within Groq's per-minute limit
@@ -59,6 +59,9 @@ QUOTES_PER_GROUP = 2     # evidence quotes kept per group
 TOP_RANKED = 15          # values returned by a ranked query
 TOPIC_MIN_SCORE = 0.76   # cosine similarity a Risk/Theme name needs to belong to a topic
 TOPIC_K = 200            # most Risk/Theme names taken per topic before widening to clusters
+TOPIC_MARGIN = 0.10      # names must also be within this of the best match (relative cutoff)
+ALT_MAX_RATIO = 3        # an alternative wording matching more than this many times the topic's
+ALT_MIN_BASE = 10        #   own names (at least ALT_MIN_BASE) is broader than the topic: dropped
 NAMES_PER_YEAR_CHANGE = 10  # names listed per year in the change summary
 
 
@@ -94,11 +97,14 @@ class Link:
     in "FTNT competes with PANW -> FTNT faces risk X -> X concerns China", the competitor
     link may be stated in every year and the risk in one. Directions are split because
     "PANW names X" and "X names PANW" are different statements with their own years and
-    filers (only COMPETES_WITH / PARTNERS_WITH have a "reverse").
+    filers (only COMPETES_WITH / PARTNERS_WITH have a "reverse"). `per_relation` holds the
+    same per relation, for a step that allows several ("names Accenture as a partner or as a
+    competitor"), so the answer can tell which relation each year belongs to.
     """
     relations: set[str] = field(default_factory=set)
     years_by_dir: dict[str, set[int]] = field(default_factory=dict)
     stated_by_dir: dict[str, set[str]] = field(default_factory=dict)
+    per_relation: dict[str, "Link"] = field(default_factory=dict)
 
 
 @dataclass
@@ -179,16 +185,37 @@ def topic_ids(store, text: str, labels: set[str],
     every member of their clusters (clusters group differently worded versions of one risk),
     plus the names containing every word of the topic. Keyword hits are not widened: a name
     that merely contains "AI" ("AI regulation and privacy laws") can sit in a cluster of
-    risks that have nothing to do with AI. `alternatives` are other wordings of the same
+    risks that have nothing to do with AI. The meaning cutoff is relative as well as fixed:
+    a name must score at least TOPIC_MIN_SCORE and within TOPIC_MARGIN of the best match.
+    When the topic matches a name almost exactly ("generative AI" 0.999), broader names that
+    still clear the fixed cutoff ("AI" 0.765, "generative design" 0.835) are left out; when
+    the best match is only moderate (a long risk phrase), the fixed cutoff decides as before.
+    `alternatives` are other wordings of the same
     topic from the query plan ("artificial intelligence" for "AI"). They are searched by
     keyword only: a name must contain every word of one, which keeps them precise, whereas
     matching each by meaning and widening to clusters would add loosely related risks
     ("concentration of chip suppliers" is close in meaning to revenue concentration).
+
+    An alternative that matches far more names than the topic itself (more than ALT_MAX_RATIO
+    times) is a broader term, not another wording, and is dropped: "AI" for "generative AI"
+    matches 227 names against 30, and would count every AI theme as generative AI. The
+    query prompt forbids broader alternatives, but the model does not always follow it.
     """
-    by_vector = {h["id"] for lab in sorted(labels) for h in nearest(text, TOPIC_K, lab)
-                 if h["score"] >= TOPIC_MIN_SCORE}
-    by_keyword = {h["id"] for t in [text, *alternatives] for lab in sorted(labels)
-                  for h in keyword_hits(t, lab)}
+    hits = [h for lab in sorted(labels) for h in nearest(text, TOPIC_K, lab)]
+    best = max((h["score"] for h in hits), default=0.0)
+    cutoff = max(TOPIC_MIN_SCORE, best - TOPIC_MARGIN)
+    by_vector = {h["id"] for h in hits if h["score"] >= cutoff}
+    by_keyword = {h["id"] for lab in sorted(labels) for h in keyword_hits(text, lab)}
+    base = max(len(by_vector | by_keyword), ALT_MIN_BASE)
+    kept, dropped = [], []
+    for alt in alternatives:
+        hits = {h["id"] for lab in sorted(labels) for h in keyword_hits(alt, lab)}
+        if len(hits) > ALT_MAX_RATIO * base:
+            dropped.append(f"{alt!r} ({len(hits)} names)")
+        else:
+            kept.append(alt)
+            by_keyword |= hits
+    alternatives = kept
     if not (by_vector or by_keyword):
         return [], f"topic '{text}': no {'/'.join(sorted(labels))} name is close enough"
     widened = set(by_vector)
@@ -202,8 +229,11 @@ def topic_ids(store, text: str, labels: set[str],
         widened |= {r["id"] for r in rows}
     ids = sorted(widened | by_keyword)
     also = f" (also by keyword as {', '.join(repr(a) for a in alternatives)})" if alternatives else ""
+    if dropped:
+        also += (f"; broader alternatives dropped: {', '.join(dropped)}, more than "
+                 f"{ALT_MAX_RATIO}x the topic's own {base}")
     return ids, (f"topic '{text}'{also}: {len(by_vector)} {'/'.join(sorted(labels))} names by meaning "
-                 f"(>= {TOPIC_MIN_SCORE}, {len(widened)} with their clusters), "
+                 f"(>= {cutoff:.2f}, {len(widened)} with their clusters), "
                  f"{len(by_keyword)} by keyword, {len(ids)} together")
 
 
@@ -248,6 +278,17 @@ def compile_plan(plan: QueryPlan, store, warnings: list[str]) -> _Compiled:
         if term.startswith("?"):
             v = "v_" + re.sub(r"\W", "_", term[1:])
             c.vars[v] = term
+        elif ANY_SEP in term and any(plan.entity(p) and plan.entity(p).linked for p in any_of(term)):
+            # "Any of these named things": one anchor matching all their nodes.
+            parts = [plan.entity(p) for p in any_of(term)]
+            v = f"a{len(c.anchors)}"
+            c.params[v] = sorted({i for e in parts if e and e.linked for i in anchor_ids(store, e.id, e.label)})
+            c.where.append(f"{v}.id IN ${v}")
+            c.anchors[v] = term
+            unlinked = [p for p, e in zip(any_of(term), parts) if not (e and e.linked)]
+            if unlinked:
+                warnings.append(f"{', '.join(repr(p) for p in unlinked)} not linked to a graph node; "
+                                f"matched only the others in '{term}'")
         else:
             e = plan.entity(term)
             if e and e.linked:
@@ -406,6 +447,9 @@ def _group(rows: list[dict], c: _Compiled, res: GraphResult) -> list[Group]:
             link.relations.add(f["rel"])
             link.years_by_dir.setdefault(f["dir"], set()).add(f["year"])
             link.stated_by_dir.setdefault(f["dir"], set()).add(f["by"])
+            sub = link.per_relation.setdefault(f["rel"], Link({f["rel"]}))
+            sub.years_by_dir.setdefault(f["dir"], set()).add(f["year"])
+            sub.stated_by_dir.setdefault(f["dir"], set()).add(f["by"])
             for quote, chunk in zip(f["ev"] or [], f["chunks"] or []):
                 g.evidence.append(Evidence(citation(f["by"], f["year"], chunk), quote, chunk, f["year"],
                                            f["step"]))

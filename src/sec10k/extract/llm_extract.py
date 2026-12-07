@@ -182,36 +182,49 @@ def _parse_json(text: str) -> dict | None:
         return None
 
 
-def _cache_path(llm: LLMProvider, system: str, prompt: str):
+def _cache_path(llm: LLMProvider, system: str, prompt: str, reasoning_effort: str | None = None,
+                temperature: float | None = None):
     """Where the cached answer to (system, prompt) on this backend and model is stored.
 
     The key includes PROMPT_VERSION, the backend and the model, so changing any of them asks again.
+    A per-call `reasoning_effort` or `temperature` is part of the key only when given, so
+    calls made without one keep their existing cache entries, and an answer made with one
+    setting is never returned for a call with another.
     """
-    key = hashlib.sha1(json.dumps([PROMPT_VERSION, llm.backend, llm.model, system, prompt]).encode()).hexdigest()
+    parts = [PROMPT_VERSION, llm.backend, llm.model, system, prompt]
+    if reasoning_effort:
+        parts.append(reasoning_effort)
+    if temperature is not None:
+        parts.append(f"temperature={temperature}")
+    key = hashlib.sha1(json.dumps(parts).encode()).hexdigest()
     return LLM_CACHE_DIR / f"{key}.json"
 
 
-def drop_cached(llm: LLMProvider, system: str, prompt: str) -> None:
+def drop_cached(llm: LLMProvider, system: str, prompt: str, reasoning_effort: str | None = None,
+                temperature: float | None = None) -> None:
     """Delete a cached answer, so the next identical call really asks the LLM again.
 
     Used by the pipeline worker when an answer is unusable (e.g. not valid JSON): otherwise a
     retry of the same prompt would get the same bad answer back from the cache forever.
     """
-    _cache_path(llm, system, prompt).unlink(missing_ok=True)
+    _cache_path(llm, system, prompt, reasoning_effort, temperature).unlink(missing_ok=True)
 
 
-def call_cached(llm: LLMProvider, system: str, prompt: str, max_tokens: int) -> CallResult:
+def call_cached(llm: LLMProvider, system: str, prompt: str, max_tokens: int,
+                reasoning_effort: str | None = None, temperature: float | None = None) -> CallResult:
     """Return the LLM's answer to (system, prompt), from the disk cache if it was asked before.
 
-    Cached answers keep their original token counts for reporting.
+    Cached answers keep their original token counts for reporting. `reasoning_effort`
+    and `temperature` override the backend's defaults for this call (see `LLMProvider.complete`).
     """
-    path = _cache_path(llm, system, prompt)
+    path = _cache_path(llm, system, prompt, reasoning_effort, temperature)
     if path.exists():
         d = json.loads(path.read_text())
         r = LLMResponse(**d["response"])
         return CallResult(_parse_json(r.text), r, True, d["seconds"])
     t = time.time()
-    r = llm.complete(prompt, system=system, max_tokens=max_tokens)
+    r = llm.complete(prompt, system=system, max_tokens=max_tokens, reasoning_effort=reasoning_effort,
+                     temperature=temperature)
     secs = time.time() - t
     LLM_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")

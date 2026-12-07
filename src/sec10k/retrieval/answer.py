@@ -41,6 +41,9 @@ from sec10k.retrieval.text_to_cypher import CypherResult
 from sec10k.retrieval.vector_search import Hit
 
 MAX_ANSWER_TOKENS = 3000   # answer limit; for gpt-oss this includes its thinking tokens
+ANSWER_REASONING_EFFORT = "medium"  # answer calls think more than plans and extraction (Groq default
+                                    # 'low'): reading many fact lines correctly needs it; costs
+                                    # roughly twice the output tokens
 MIN_ANSWER_TOKENS = 1500   # below this, passages are dropped so the answer has room (see answer)
 TPM_MARGIN = 300           # room left under a backend's tokens-per-minute limit for estimate error
 CONTEXT_TOKENS = 5000      # target size of all sources together
@@ -212,6 +215,9 @@ def _link_sentence(plan: QueryPlan, grp: graph_search.Group, i: int, link: graph
         return node.name if node else term
 
     s, o, rel = name(step.subject), name(step.object), "/".join(sorted(link.relations))
+    if len(link.per_relation) > 1 and link.relations <= graph_search.SYMMETRIC:
+        # Several symmetric relations in one step: one sentence each, so years stay with their relation.
+        return " | ".join(_link_sentence(plan, grp, i, sub) for _, sub in sorted(link.per_relation.items()))
     if not link.relations <= graph_search.SYMMETRIC:
         o = f'"{o}"' if step.object in grp.nodes and grp.nodes[step.object].label in ("Risk", "Theme") else o
         return f"{s} {rel} {o}: {_link_years(link, False)}"
@@ -231,7 +237,12 @@ def _link_years(link: graph_search.Link, name_directions: bool) -> str:
 
     `name_directions` adds the "as asked" / "reverse" labels; links whose relation has no
     reverse (a company facing a risk) are written without them in multi-step patterns.
+    A step that matched several relations gets one part per relation
+    ("PARTNERS_WITH: as asked: FY2015, … | COMPETES_WITH: as asked: FY2015–2016, …").
     """
+    if len(link.per_relation) > 1:
+        return " | ".join(f"{rel}: {_link_years(sub, name_directions)}"
+                          for rel, sub in sorted(link.per_relation.items()))
     parts = []
     for d, name in (("as_asked", "as asked"), ("reverse", "reverse")):
         if d in link.years_by_dir:
@@ -301,19 +312,37 @@ def _year_sources(plan: QueryPlan, g: GraphResult, coverage: int) -> list[Source
     return [Source(f"Y{i}", "year", line) for i, line in enumerate(lines, 1)]
 
 
-def _cypher_sources(c: CypherResult | None) -> list[Source]:
-    """Rows of a model-written query as one numbered block, within CYPHER_TOKENS."""
+def _cypher_sources(c: CypherResult | None, plan: QueryPlan) -> list[Source]:
+    """Rows of a model-written query as one numbered block, within CYPHER_TOKENS.
+
+    The block opens with the condition the query was written for (the plan's "unexpressed"
+    text, or why text-to-Cypher was triggered) and says the rows already apply it. Bare rows
+    next to a long list of graph facts get ignored by the answer model, which then answers
+    from the facts and drops the condition ("…but not Palo Alto Networks"). A row that is
+    only the name (and / or ticker) of a company named in the question (Palo Alto Networks
+    itself, in "name CrowdStrike but not Palo Alto Networks") is left out, with a note.
+    """
     if not c or c.error or not c.rows:
         return []
+    cond = plan.unexpressed or text_to_cypher.needs_cypher(plan) or "a condition of the question"
+    named = {n.lower() for e in plan.entities if e.linked for n in (e.text, e.name, e.ticker) if n}
+    rows = [r for r in c.rows
+            if not (r and all(isinstance(v, str) and v.lower() in named for v in r.values()))]
+    left_out = len(c.rows) - len(rows)
     lines, used = [], 0
-    for row in c.rows[:CYPHER_ROWS]:
+    for row in rows[:CYPHER_ROWS]:
         line = ", ".join(f"{k}={v}" for k, v in row.items())
         if used + _tokens(line) > CYPHER_TOKENS:
             break
         lines.append(line)
         used += _tokens(line)
-    more = f"\n({len(c.rows) - len(lines)} more rows not shown)" if len(c.rows) > len(lines) else ""
-    return [Source("C1", "cypher", "\n".join(lines) + more)]
+    more = f"\n({len(rows) - len(lines)} more rows not shown)" if len(rows) > len(lines) else ""
+    note = (f"\n({left_out} row{'s' if left_out > 1 else ''} naming a company from the question itself "
+            "left out)") if left_out else ""
+    head = (f'Rows computed by a database query for the part of the question the graph pattern cannot '
+            f'express: "{cond}". These rows already apply that condition; use them, not the graph '
+            f'facts above, as the answer to it.\n')
+    return [Source("C1", "cypher", head + "\n".join(lines) + more + note)] if lines else []
 
 
 def _vector_filters(plan: QueryPlan, g: GraphResult) -> tuple[list[str] | None, int | None, str]:
@@ -493,7 +522,7 @@ def answer(question: str, backend: str | None = None, query_text: str = "topic")
     coverage = _graph_coverage()
     years = _year_sources(plan, g, coverage)
     budget = GRAPH_TOKENS - sum(_tokens(s.text) for s in years)
-    sources = _graph_sources(plan, g, budget) + years + _cypher_sources(cypher)
+    sources = _graph_sources(plan, g, budget) + years + _cypher_sources(cypher, plan)
     qvec = get_embed_model().get_query_embedding(text) if hits or outside else None
     for i, (h, kind) in enumerate([(h, "passage") for h in hits]
                                   + [(h, "passage_outside") for h in outside], 1):
@@ -520,13 +549,13 @@ def answer(question: str, backend: str | None = None, query_text: str = "topic")
     if n_dropped:
         route.append(f"context: {n_dropped} passages dropped to leave the answer "
                      f"{_answer_limit(llm, prompt):,} tokens")
-    res = call_cached(llm, SYSTEM_PROMPT, prompt, _answer_limit(llm, prompt))
+    res = call_cached(llm, SYSTEM_PROMPT, prompt, _answer_limit(llm, prompt), ANSWER_REASONING_EFFORT)
     r = res.response
     tokens["answer"] = (r.input_tokens, r.output_tokens, res.cached)
     if r.finish_reason == "length":
         # Not kept in the cache: the cache key ignores the limit, so a kept cut-off answer would
         # come back even after the limit is raised. Asking again costs a new call.
-        drop_cached(llm, SYSTEM_PROMPT, prompt)
+        drop_cached(llm, SYSTEM_PROMPT, prompt, ANSWER_REASONING_EFFORT)
         route.append(f"answer cut off: it reached the {r.output_tokens:,}-token answer limit "
                      "(not cached)")
     text = r.text.strip()

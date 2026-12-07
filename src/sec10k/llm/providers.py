@@ -304,27 +304,36 @@ class LLMProvider(ABC):
         self.pacer = RequestPacer(requests_per_minute)
         self.tpm = TokenRateLimiter(tokens_per_minute) if tokens_per_minute else None
 
-    def complete(self, prompt: str, system: str | None = None, max_tokens: int = 1024) -> LLMResponse:
+    def complete(self, prompt: str, system: str | None = None, max_tokens: int = 1024,
+                 reasoning_effort: str | None = None, temperature: float | None = None) -> LLMResponse:
         """Send one prompt and return the answer.
 
         Checks the daily budget, waits for room in the tokens-per-minute window and for the
         pacer, calls the backend, then records the tokens used. `max_tokens` caps the length
-        of the answer. If the call fails, its reservation keeps the estimate, because a failed
-        call may still have counted against the provider's limit.
+        of the answer. `reasoning_effort` ("low" / "medium" / "high") overrides the backend's
+        default for this one call, so one caller (the retrieval answerer) can think harder
+        without changing extraction; backends without the setting ignore it. `temperature`
+        likewise overrides the sampling randomness for one call (query plans use 0, so the same
+        question gives the same plan); None keeps the backend default. If the call
+        fails, its reservation keeps the estimate, because a failed call may still have
+        counted against the provider's limit.
         """
         estimate = _estimate_tokens(prompt + (system or "")) + max_tokens
         self.budget.check(estimate)
         reservation = self.tpm.acquire(estimate) if self.tpm else None
         self.pacer.wait()
-        resp = self._complete(prompt, system, max_tokens)
+        resp = self._complete(prompt, system, max_tokens, reasoning_effort, temperature)
         if reservation is not None:
             self.tpm.settle(reservation, resp.total_tokens)
         self.budget.record(resp.total_tokens)
         return resp
 
     @abstractmethod
-    def _complete(self, prompt: str, system: str | None, max_tokens: int) -> LLMResponse:
-        """Backend-specific call: send the prompt to the actual LLM and return an `LLMResponse`."""
+    def _complete(self, prompt: str, system: str | None, max_tokens: int,
+                  reasoning_effort: str | None = None, temperature: float | None = None) -> LLMResponse:
+        """Backend-specific call: send the prompt to the actual LLM and return an `LLMResponse`.
+        `reasoning_effort` / `temperature` are per-call overrides from `complete` (None = the
+        backend default)."""
 
 
 # --------------------------------------------------------------------------------------
@@ -363,7 +372,7 @@ class GroqProvider(LLMProvider):
         # tokens count against the budget. "low" keeps that cost small.
         self.reasoning_effort = os.getenv("GROQ_REASONING_EFFORT", "low")
 
-    def _complete(self, prompt, system, max_tokens):
+    def _complete(self, prompt, system, max_tokens, reasoning_effort=None, temperature=None):
         """Send the prompt to Groq and wrap the answer and token counts in an `LLMResponse`."""
         messages = ([{"role": "system", "content": system}] if system else []) + [
             {"role": "user", "content": prompt}
@@ -372,7 +381,8 @@ class GroqProvider(LLMProvider):
             model=self.model,
             messages=messages,
             max_completion_tokens=max_tokens,  # this limit includes the thinking tokens
-            reasoning_effort=self.reasoning_effort,
+            reasoning_effort=reasoning_effort or self.reasoning_effort,
+            **({"temperature": temperature} if temperature is not None else {}),
         )
         return LLMResponse(
             text=r.choices[0].message.content or "",
@@ -409,7 +419,7 @@ class ClaudeCLIProvider(LLMProvider):
             requests_per_minute=int(os.getenv("CLAUDE_RPM", "10")),
         )
 
-    def _complete(self, prompt, system, max_tokens):
+    def _complete(self, prompt, system, max_tokens, reasoning_effort=None, temperature=None):
         """Run `claude -p` with the prompt and wrap the answer and token counts in an `LLMResponse`.
 
         `claude -p` has no output-length option, so `max_tokens` only affects the budget check.
@@ -490,7 +500,7 @@ class AntigravityCLIProvider(LLMProvider):
             requests_per_minute=int(os.getenv("AGY_RPM", "10")),
         )
 
-    def _complete(self, prompt, system, max_tokens):
+    def _complete(self, prompt, system, max_tokens, reasoning_effort=None, temperature=None):
         """Run `agy` with the prompt and wrap the answer and token counts in an `LLMResponse`.
 
         `agy` has no output-length option, so `max_tokens` only affects the budget check.
