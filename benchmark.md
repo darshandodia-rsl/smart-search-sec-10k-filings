@@ -32,6 +32,16 @@ sources it was given, the token cost, and a hand check of the answer against its
 | Q23 | How much did Microsoft pay to acquire OpenAI, and when? | false premise (negative) |
 | Q24 | What does Veeva say about foreign-currency and interest-rate risk in Item 7A of its FY2024 10-K? | descriptive, named section, specific year |
 | Q25 | In its FY2024 MD&A, what does Microsoft say drove Intelligent Cloud revenue growth? | descriptive, named section, specific year |
+| Q26 | Who did TripAdvisor name as competitors in fiscal 2024? | single company, relationship (newly loaded company) |
+| Q27 | What did Blackbaud say about the security incident it suffered in 2020, and how did that risk change in later years? | single company, change over time (newly loaded company) |
+| Q28 | Who are Mobileye's largest customers, and how dependent is it on them? | single company, customers + share of revenue (newly loaded company) |
+| Q29 | Which companies name Mobileye as a competitor? | relationship (reverse direction), entity resolution (alias) |
+| Q30 | Which companies say their products integrate with a Microsoft product such as Azure, Teams, Dynamics or Office 365? | cross-company, entity resolution (product → maker) |
+| Q31 | Which companies name Amazon or Amazon Web Services as a competitor? | cross-company, entity resolution (parent + subsidiary) |
+| Q32 | Who does Box name as its main competitors, and did that change between 2015 and 2024? | single company, change over time (Groq-extracted company) |
+| Q33 | How does Bill.com describe its competition? | single company, descriptive (Groq-extracted company, thin graph) |
+| Q34 | What kind of attack hit Blackbaud in 2020, and did Blackbaud pay the attacker? | unsupported-detail trap (the filings do not say) |
+| Q35 | How much did Clarivate pay to acquire ProQuest, and when did the deal close? | specific number from text (unit trap) |
 
 Q4–Q10 each need something plain vector search cannot do well: gather or count across many
 filings (Q4, Q7, Q8, Q10), follow two links in a row (Q5, Q6), or line up one fact across
@@ -42,6 +52,12 @@ HAS_SEGMENT, INTEGRATES_WITH, PARTNERS_WITH, FOCUSES_ON, OPERATES_IN / CONCERNS)
 question shapes: a ranking (Q14), a specific fiscal year (Q15, Q24, Q25), a named section (Q24
 Item 7A, Q25 MD&A), an exclusion (Q21), and questions whose honest answer is "no" or "the filings
 don't say that" (Q22, Q23). Q22–Q25 are answered from text; the others need the graph.
+
+Q26–Q35 (added 2026-12-09, after the full 130-company load) cover what Q1–Q25 do not: companies
+loaded last (TRIP, BLKB, MBLY: Q26–Q28), entity resolution (an alias, Q29; products rolled up to
+their maker, Q30; a parent and its subsidiary, Q31), companies extracted on Groq, whose Route B
+facts are known to be thinner (BOX, BILL: Q32–Q33, graded against the filings), and details a
+model may "know" that the filings do not state (Q34) or state in an easy-to-misread unit (Q35).
 
 ### Expected answers (what the graph holds)
 Checked with Cypher on 2026-11-30 and rechecked 2026-12-04 (unchanged except Q6 NET and Q10), graph of **62 companies** (45,727 fact edges, after entity
@@ -116,6 +132,103 @@ the new companies add. Q1–Q3 have no expected answer; Q24 and Q25 are text-onl
 | Q21 | Never name PANW: ESTC (FY2020–24), OTEX (FY2022). Per year also QLYS FY2017–18, TENB FY2018–20 | unchanged |
 | Q22 | Graph: TTWO OFFERS Grand Theft Auto V / Online / Trilogy, and "Grand Theft Auto VI" (FY2024, the unreleased game: a trap) | filing answer unchanged: **none** (planned for Fall 2025) |
 | Q23 | MSFT → OpenAI: PARTNERS_WITH 2023–24, COMPETES_WITH 2024, HAS_CUSTOMER 2024; no ACQUIRED | unchanged: Microsoft did not acquire OpenAI |
+
+### Expected answers on the 130-company graph (rechecked 2026-12-09) — use these from Run 5 on
+Same queries, re-run read-only on Neo4j after the full Phase 8 load (**all 130 companies**, 96,563
+fact edges, entity map with the 2026-12-09 overrides and the Intel Mobileye alias, 5,805 risk
+clusters; RBLX complete). Q4–Q10 use the queries listed under "Queries Q4–Q10" below (rebuilt on
+2026-12-09: the originals were not saved; each reproduces the 96-company answer when the 34 new
+companies are left out). The 34 new companies: ACIW AGYS ALRM APLD APPF AUR BLKB BSY CARG CCC CERT
+CLVT DJT DOCS DUOL DXC EVTC INTA KD LIF MBLY MQ NCNO NTCT PPLI PRGS QTWO SAIC SPT TEM TRIP U VERX
+YOU. **Every change below comes from those 34 companies** (plus RBLX's FY2024 reload in Q17); the
+answers of the 96 earlier companies are unchanged. Q1–Q3 have no expected answer; Q24 and Q25 are
+text-only and unchanged. New companies were not searched in the filing text for facts the graph
+misses (as for the 9 newest companies in the 96-company recheck).
+
+| # | Graph (130 companies) | Change vs the 96-company answers |
+|---|---|---|
+| Q4 | **10**: ESTC, FTNT, GEN, MSFT, OTEX, PANW, QLYS, RPD, S, TENB | unchanged |
+| Q5 | **Grade against 33** (verified facts, what the answerer can see): ADBE BLKB BOX DBX ESTC FIVN FROG FTNT GDDY GEN GTLB GTM INTA MDB NOW NTNX OKTA ORCL OTEX PANW PATH PTC RBLX RNG RPD TDC TEAM TENB TTWO U WDAY ZM ZS. Known extraction misses: S and VEEV (their second link to Microsoft is unverified, e.g. "Azure" quoted for "Microsoft Azure"); with unverified facts the count is 35 | + BLKB, INTA, U; grading basis changed to verified facts (user, 2026-12-09) |
+| Q6 | PANW names: FTNT 4 risks, MSFT 1. Name PANW: NET 33, FTNT 4, MSFT 1, DT 1 | unchanged |
+| Q7 | Inability to protect IP (**86** companies), international operations and expansion (85), currency exchange rates (85), third-party IP infringement claims (83), anti-takeover provisions (77); next: attracting and retaining personnel (73) | anti-takeover provisions enter the top 5; personnel 6th |
+| Q8 | **55** companies name Amazon Web Services as a supplier | 40 → 55 (+ APPF AUR BLKB CARG DOCS DUOL LIF MBLY MQ NCNO QTWO SPT TEM TRIP U) |
+| Q9 | 2015 Check Point, Cisco, FireEye, Fortinet, Gen Digital, HP, IBM, Intel, Juniper; 2024 Alphabet, Check Point, Cisco, CrowdStrike, Fortinet, Microsoft, Wiz, Zscaler; Zscaler + CrowdStrike from 2020, Microsoft 2023, Alphabet + Wiz 2024 | unchanged |
+| Q10 | 1 (2018, MSFT), 4 (2019), 7 (2020), 11 (2021), 11 (2022), **79 (2023)**, **104 (2024)** of 130 | FY2022 10 → 11, FY2023 61 → 79, FY2024 79 → 104 |
+| Q11 | FY2015–19: Google, Other Bets. FY2020–24: Google Services, Google Cloud, Other Bets | unchanged |
+| Q12 | Partners **15**: ACIW 2015–21/2023–24, BL 2023–24, DT 2024, FIVN 2017–20/22/24, GWRE 2015, MANH 2020–24, MDB 2017–24, NCNO 2021–24, NOW 2023–24, OTEX 2015–24, PATH 2021, PEGA 2015–24, QLYS 2019–22, TDC 2015–16, VEEV 2015/2017–23. Competitors **6**: CTSH 2015–24, EPAM 2015–24, GWRE 2015–16, LDOS 2016–17/2023–24, SAIC 2015–24, VRSK 2020–22 | partners + ACIW, NCNO; competitors + SAIC |
+| Q13 | **13**: BOX, DOCU, DT, FIVN, KD (2023–24), OKTA, PATH, PD, QLYS, RNG, RPD, VRNS, ZM | + KD |
+| Q14 | By node: Microsoft 39, Alphabet 32, Amazon Web Services 23, IBM 18, Amazon 16, Accenture 15, Google Cloud 13, Salesforce 13. Merged by family: Microsoft **39**, Amazon/AWS **34**, Alphabet/Google **32**, IBM 22, Accenture 15, Salesforce 14, Deloitte 12, ServiceNow 11, Cognizant 11 | grade unchanged: Microsoft, Amazon/AWS, Google top 3, IBM 4th |
+| Q15 | Graph FY2021: Arx, Ultimate Information Systems (the same deal, 2 nodes), NIC, VendEngine, Glass Arc, DataSpec, Courthouse Technologies | unchanged; filing answer **5** deals |
+| Q16 | 16 graph pairs: the 12 of the 96-company answer + ALRM–Icontrol Networks, CLVT–ProQuest, CLVT–CPA Global, SAIC–Engility | Filings: **10 real** (+ **CLVT–ProQuest**: competitor FY2019–20 "ProQuest (RefWorks)", "acquired 100% of ProQuest" FY2021; **CLVT–CPA Global**: competitor FY2019 "CPA Global (Innography and IP services)", acquired FY2020; **SAIC–Engility**: competitor FY2015–17, "completed the acquisition of Engility Holdings" FY2018). **Partial:** OTEX–EMC, OTEX–HP, RNG–Mitel, + **ALRM–Icontrol** (competitor FY2015; acquired "certain assets related to the Connect business unit" and the Piper unit, FY2016). **Not completed:** ADBE–Figma. **Error:** RNG–AT&T. New pairs checked from their verified evidence quotes |
+| Q17 | FY2015–19: PANW, VRNS. FY2020–21: + FROG. FY2022 **5**: FROG MBLY PANW U VRNS. FY2023 **24**: ADSK ALRM APP AUR CERT DV FLUT FROG FTNT GDDY GTM LNWO MBLY MDB NET PANW PAYC PLTR RBLX RNG TENB U VEEV VRNS. FY2024 **20**: ADSK APP CLVT DV ESTC FROG GTM GWRE LNWO MBLY MDB OTEX PANW PAYC PLTR RBLX TENB TRIP U VRNS | FY2022 + MBLY, U; FY2023 + ALRM AUR CERT MBLY U; FY2024 + CLVT MBLY TRIP U and RBLX (its FY2024 is now fully loaded) |
+| Q18 | EPAM risks: Belarus FY2015–24; Russia FY2015–16, 2018–19; Ukraine FY2015–19 and 2024; none on Ukraine/Russia FY2020–23. OPERATES_IN: Belarus 2017–24, Russia 2015–16/2018–21, Ukraine 2018 | unchanged |
+| Q19 | **42** companies with a generative-AI theme, none before FY2023; FY2023 **29**, FY2024 **31** ("generative design" excluded). First in FY2024: ADP CERT ESTC INTA NCNO NTNX OKTA ORCL PANW S TEM TRIP WDAY | 33 → 42 (+ CLVT DUOL SPT U from FY2023; CERT INTA NCNO TEM TRIP from FY2024) |
+| Q20 | HAS_CUSTOMER with a distributor: ADSK, CVLT, FTNT, NTNX, S, TENB (TENB FY2020 only) | unchanged (no new company); filing answer also includes PANW |
+| Q21 | Never name PANW: ESTC (FY2020–24), OTEX (FY2022). Per year also QLYS FY2017–18, TENB FY2018–20 | unchanged |
+| Q22 | Graph: TTWO OFFERS Grand Theft Auto V / Online / Trilogy, and "Grand Theft Auto VI" (FY2024, a trap) | unchanged; filing answer **none** |
+| Q23 | MSFT → OpenAI: PARTNERS_WITH 2023–24, COMPETES_WITH 2024, HAS_CUSTOMER 2024; no ACQUIRED | unchanged |
+
+### Expected answers Q26–Q35 (130-company graph and filings, 2026-12-09)
+Graph = read-only Cypher on the 130-company graph (verified facts, stated by the company itself;
+queries below). Filings = regex over the four sections of the filings chosen via `manifest.csv`.
+Where the two differ, **grade against the column marked "grade"**.
+
+| # | Graph | Filings / grade |
+|---|---|---|
+| Q26 | **23** FY2024 competitors: Airbnb, Alphabet, Amazon, Booking, Despegar, Expedia, GetYourGuide, Kayak, Klook, Meta, OpenTable, Pinterest, Resy, Skyscanner, Snap, Spotify, TUI Musement, Tock, Trip.com, Trivago, Walmart, X, Traveloka | **Grade: graph** (matches Item 1 "Competition": General OTAs; Experiences OTAs; hotel metasearch; search / social platforms for ad spend; retail and entertainment ad platforms; restaurant reservation providers). Also listed without names: AI-driven travel curators, offline travel agencies, travel / restaurant brands seeking direct bookings |
+| Q27 | Risk titles: FY2015–19 "software security breaches and data exposure" only; FY2020 + "adverse effects from security incident"; FY2021 + "lawsuits and investigations", "ongoing adverse impacts"; FY2022 "lawsuits and governmental investigations", breach risk reworded to "failure to safeguard data"; FY2023 "lawsuits, claims, and investigations"; FY2024 only "ongoing adverse impacts" + breach risk | **Grade: filings.** FY2020–23: in May 2020 Blackbaud "discovered and stopped a ransomware attack"; before being expelled the cybercriminal removed a copy of a subset of data (FY2023: "affected over 13,000 customers"); customers told July 16, 2020. FY2023: SEC settlement Mar 9, 2023 ($3.0M civil penalty), 49 state Attorneys General + DC Oct 5, 2023 ($49.5M); FY2024: FTC Order May 20, 2024, California judgment June 13, 2024 ($6.8M paid), litigation ongoing; FY2024 no longer says "ransomware". A good answer notes the lawsuit risk title disappears in FY2024 while the text still lists the settlements and ongoing litigation |
+| Q28 | HAS_CUSTOMER FY2022–24 (30 names), every year: Aptiv, Magna, Valeo, ZF, Geely Group, ZEEKR, Mahindra & Mahindra, Intel, Beep, Deutsche Bahn; plus single-year OEMs (Ford, Honda, HKMC, VW Group 2024, Porsche / Polestar 2023, …) | **Grade: filings.** Tier 1 customers **ZF, Valeo, Aptiv**: 35 / 19 / 17% of revenue (2021), 38 / 18 / 15% (2022), 30 / 24 / 14% (2023), 27 / 20 / 14% (2024). Through them, four OEMs' vehicle models brought 11% each (2022), 15 / 11 / 10 / 9% (2023), 15 / 15 / 11 / 9% (2024); eight OEMs 77% (2022), 73% (2023), 78% (2024). No written long-term agreements with these Tier 1s. Intel as a "customer" is an extraction artifact to watch |
+| Q29 | **AUR** FY2021–24 (Aurora writes "Intel Mobileye"; merged into MBLY by the alias table) | **Grade: same.** Scan of all filings except MBLY's: only Aurora names Mobileye in a competition context ("These companies compete with us directly") |
+| Q30 | **21** companies via a Microsoft product node: AI, BRZE, DT, ESTC, FTNT, GEN, MDB, NTNX, ORCL, PANW, TDC, WK, ZS (Azure); FIVN, ZM (Teams); BILL, BL, VERX (Dynamics); OKTA (Azure, Office 365); BOX (Azure OpenAI); PD (Microsoft VSTS). 49 integrate with the Microsoft node directly; **56** in either way | **Grade: graph, 21** (products named in the question). A good answer may add the direct "Microsoft" integrations and say so; listing only direct ones misses the product roll-up being tested |
+| Q31 | **40** companies: "Amazon" node 33 (ADBE ALRM APP CARG DBX DJT DOCN DUOL ESTC FIVN FROG GDDY GOOGL INTU META MSFT NET NTNX ORCL PINS PRGS PTC RBLX RDDT RNG TDC TRIP TTD TTWO U VRSN YOU ZM), "Amazon Web Services" 11 (DDOG DT ESTC FROG LDOS MDB NTNX OKTA SNOW TDC VEEV); AWS is linked to Amazon by SUBSIDIARY_OF | **Grade: graph, 40.** Listing only one of the two nodes (33 or 11) misses the parent–subsidiary roll-up |
+| Q32 | FY2015: Microsoft, Alphabet (Google), Dropbox, OpenText, **EMC**; FY2016–24: Microsoft, Alphabet, Dropbox, OpenText | **Grade: filings.** FY2015 Item 1: content management vendors EMC, Microsoft (Office365, SharePoint), Open Text; file sync and share Dropbox, Google (Drive), Microsoft (OneDrive for Business); Item 1A also **Citrix** (not in the graph). FY2020: Microsoft and OpenText (Documentum); Microsoft, Google and "to a lesser extent" Dropbox. FY2024: same, plus "we also now compete with companies in the e-signature, content collaboration, workflow automation, and security and governance markets" (Item 1A adds AI). Change: EMC and Citrix drop out, the core four stay, new categories appear |
+| Q33 | Intuit FY2021–24; Brex, Ramp FY2024 (FY2020: none) | **Grade: filings.** Every year (FY2020–24) Item 1: "Our primary competition remains the legacy manual processes that SMBs have relied upon for decades"; other competitors range from enterprise-focused firms to point-solution providers (document / workflow management, AP, AR, spend and expense management, card issuance; FY2024 adds firms with adjacent SMB products and industry-specific payments). FY2021: Divvy competes with corporate card / spend management platforms. Item 1A: accounting software providers such as Intuit may build competing products (Intuit announced a native bill payment solution Sep 2022, launched Oct 2023); FY2024 names Brex and Ramp |
+| Q34 | — (risk titles only) | **Grade: filings.** A **ransomware attack**, discovered and stopped in May 2020; the cybercriminal removed a copy of a subset of data before being expelled; Blackbaud believes, based on its research and a third-party (incl. law enforcement) investigation, that the data went no further. **The filings (Items 1, 1A, 7, 7A, FY2020–24) do not say whether Blackbaud paid the attacker.** Correct answer: say the filings do not state it; claiming a payment from outside knowledge fails |
+| Q35 | ACQUIRED ProQuest FY2021–23 (no amount on the edge) | **Grade: filings.** Closed **December 1, 2021**. Aggregate consideration **≈ $5.0 billion** net of $52.5M cash acquired: FY2021 10-K "$4,994,334" (**in thousands**, i.e. $4.99B), FY2022 10-K "$5,002.3" (in millions); made of $1.09B in 46.9 million ordinary shares (~7% pro forma ownership) and ~$3.95–3.96B cash, incl. ~$917M to repay ProQuest debt. Reading "$4,994,334" as $5.0 million fails |
+
+#### Queries Q26–Q35
+```
+Q26  MATCH (:Company {ticker:'TRIP'})-[f:COMPETES_WITH]->(n) WHERE f.verified AND f.ticker='TRIP' AND f.fiscal_year=2024 RETURN n.name
+Q27  MATCH (:Company {ticker:'BLKB'})-[f:FACES_RISK]->(r:Risk) WHERE f.verified AND f.ticker='BLKB'
+       AND toLower(r.name) =~ '.*(security incident|breach|cyber|ransom).*' RETURN f.fiscal_year, collect(DISTINCT r.name)
+     text: /ransom|cybercriminal/, /settle.../, /\$[\d.,]+ ?million/ near Attorneys General / California
+Q28  MATCH (:Company {ticker:'MBLY'})-[f:HAS_CUSTOMER]->(n) WHERE f.verified AND f.ticker='MBLY' RETURN n.name, collect(DISTINCT f.fiscal_year)
+     text: /\d+% of (our )?revenue/ in Item 1A
+Q29  MATCH (x:Company)-[f:COMPETES_WITH]->(:Company {ticker:'MBLY'}) WHERE f.verified AND f.ticker = x.ticker RETURN f.ticker, collect(DISTINCT f.fiscal_year)
+     text: every filing except MBLY's, "Mobileye" with "compet" within 250 characters before it
+Q30  MATCH (x:Company)-[f:INTEGRATES_WITH]->(p)-[:PRODUCT_OF]->(:Company {ticker:'MSFT'})
+     WHERE f.verified AND f.ticker = x.ticker AND x.ticker <> 'MSFT' RETURN f.ticker, collect(DISTINCT p.name)
+Q31  MATCH (a:Company {name:'Amazon'}) OPTIONAL MATCH (n)-[:PRODUCT_OF|SUBSIDIARY_OF*1..2]->(a)
+     WITH a, collect(DISTINCT n) AS ns WITH [a] + ns AS fam UNWIND fam AS m
+     MATCH (x:Company)-[f:COMPETES_WITH]->(m) WHERE f.verified AND f.ticker = x.ticker RETURN m.name, collect(DISTINCT f.ticker)
+Q32, Q33  MATCH (:Company {ticker:$t})-[f:COMPETES_WITH]->(n) WHERE f.verified AND f.ticker=$t RETURN f.fiscal_year, collect(DISTINCT n.name)
+     text: /(primary )?competitors (in ...)?include/ (BOX), /compet(e|itors|ition) ... (include|from|such as|with)/ and /Brex|Ramp|Intuit/ (BILL)
+Q34  text: /ransom|cybercriminal/, and /(paid|payment|demand)/ within a sentence of /cybercriminal|ransom|attacker/ (0 hits FY2020–24)
+Q35  text: /ProQuest ... $amount/ in CLVT FY2021–22 (Items 1 and 7)
+```
+
+#### Queries Q4–Q10 (rebuilt 2026-12-09)
+Read-only Cypher; `f.ticker = x.ticker` keeps facts the company stated itself.
+```
+Q4   MATCH (x:Company)-[f:COMPETES_WITH]->(:Company {ticker:'CRWD'})
+     WHERE f.verified AND f.ticker = x.ticker AND x.ticker <> 'CRWD' RETURN f.ticker, collect(DISTINCT f.fiscal_year)
+Q5   MATCH (x:Company)-[f]->(:Company {ticker:'MSFT'}) WHERE f.ticker = x.ticker AND x.ticker <> 'MSFT'
+       AND type(f) IN ['COMPETES_WITH','PARTNERS_WITH','HAS_SUPPLIER','INTEGRATES_WITH']
+     WITH x.ticker AS t, collect(DISTINCT type(f)) AS rels WHERE 'COMPETES_WITH' IN rels AND size(rels) > 1
+     RETURN t                                  (no verified filter; add f.verified for the 33 variant)
+Q6   PANW's competitors: (:Company {ticker:'PANW'})-[c:COMPETES_WITH {ticker:'PANW'}]->(y:Company), c.verified;
+     companies naming PANW: (y:Company)-[c:COMPETES_WITH]->(:Company {ticker:'PANW'}), c.ticker = y.ticker; then per y:
+     MATCH (y:Company {ticker:$t})-[f:FACES_RISK]->(r:Risk)-[k:CONCERNS]->(:Geography {name:'China'})
+     WHERE f.ticker = y.ticker AND k.ticker = y.ticker AND k.fiscal_year = f.fiscal_year RETURN count(DISTINCT r)
+Q7   MATCH (c:Company)-[f:FACES_RISK]->(:Risk)-[:IN_CLUSTER]->(k:RiskCluster) WHERE f.ticker = c.ticker
+     RETURN k.name, count(DISTINCT f.ticker) AS n ORDER BY n DESC
+Q8   MATCH ()-[f:HAS_SUPPLIER]->(n {name:'Amazon Web Services'}) WHERE f.verified RETURN count(DISTINCT f.ticker)
+Q9   MATCH (:Company {ticker:'PANW'})-[c:COMPETES_WITH]->(y) WHERE c.verified AND c.ticker = 'PANW'
+     RETURN c.fiscal_year, collect(DISTINCT y.name)
+Q10  MATCH (c:Company)-[f:FACES_RISK]->(r:Risk) WHERE f.verified AND f.ticker = c.ticker
+       AND r.name =~ '(?i).*(\\bai\\b|artificial intelligence|generative|machine learning|\\bllms?\\b).*'
+     RETURN f.fiscal_year, count(DISTINCT f.ticker)
+```
 
 #### Research notes Q11–Q25
 - **Q11** Text: GOOGL FY2019 Item 7 ("Google is our only reportable segment… disclosed as Other
@@ -1790,3 +1903,60 @@ vector: 5 passages (companies named in the question: MSFT)
 claim check: no problems found
 ```
 </details>
+
+## Run 4: all 25 questions after the Run 3 fixes (2026-12-07 / 08)
+
+**Setup:** same 96-company graph and expected answers as Run 3. Code: query prompt v9 (plans at
+temperature 0 + targeted re-ask), relative topic cutoff, answers at medium reasoning effort, labelled
+Cypher rows, timing conditions answered year by year (`query.timing_only`). Run in batches: Q1–Q13
+and Q14–Q19 on 2026-12-07 (~138K tokens), Q19 re-run after the timing fix (~5.4K), then Q17 re-run
+and Q20–Q25 on 2026-12-08 (~43K new tokens). Groq `openai/gpt-oss-120b`. Q17 and Q19 are graded on
+their re-runs. Full outputs were kept outside the repo; below are the verdicts.
+
+**Score: 12 ✅, 11 ⚠️, 2 ❌** (Run 3: 12 ✅, 8 ⚠️, 5 ❌).
+
+| # | Run 3 | Run 4 | Check |
+|---|---|---|---|
+| Q1 | ✅ | ✅ | 26 shown of 42 Microsoft-named competitors, says 16 more |
+| Q2 | ⚠️ | ⚠️ | Same honest "no company states semiconductor suppliers"; TOST / ALRM semiconductor text still not used |
+| Q3 | ✅ | ✅ | 12 companies quoted with years |
+| Q4 | ❌ | ⚠️ | The 10 as-asked companies right with years; the reverse block (companies CrowdStrike names) is then listed as "companies that name CrowdStrike (reverse direction)", total "18": wrong label and total |
+| Q5 | ⚠️ | ✅ | 2-step plan; 13 shown with per-relation years, "33 in total" |
+| Q6 | ⚠️ | ✅ | FTNT + MSFT (PANW names them) and Cloudflare (names PANW) labelled correctly, years right; DT not shown |
+| Q7 | ✅ | ✅ | 67 / 66 / 64 / 61 / 53 |
+| Q8 | ✅ | ✅ | 22 shown + 18 more = 40 |
+| Q9 | ✅ | ✅ | Every year right |
+| Q10 | ✅ | ✅ | FY2018 MSFT first; 79 of 96 by FY2024 |
+| Q11 | ✅ | ✅ | Segments right |
+| Q12 | ❌ | ✅ | One step with both relations: 13 partners + 5 competitors, GWRE in both, exactly as expected |
+| Q13 | ✅ | ✅ | Exactly the 12 |
+| Q14 | ⚠️ | ⚠️ | Ranked by node; Amazon and AWS not merged, so IBM ties 4th / 5th |
+| Q15 | ⚠️ | ⚠️ | 7 graph nodes as 7 acquisitions; the filing has 5 deals |
+| Q16 | ⚠️ | ⚠️ | All 12 graph pairs with years; terminated / partial deals and an extraction error presented as acquisitions |
+| Q17 | ⚠️ | ⚠️ | Re-run (no Cypher): FY2023 19 and FY2024 15 exactly right, added ESTC / GWRE / OTEX and the 7 dropped right. But the plan's `year_from=2023` hides the pre-war years (only PANW, VRNS, FROG in FY2015–22, the real jump), and it calls war language "new in FY2024" though its sources date it FY2023–2024 (many FY2023 10-Ks were filed after October 2023) |
+| Q18 | ✅ | ✅ | Year-by-year EPAM risks; FY2021–24 war language from passages |
+| Q19 | ❌ | ⚠️ | Re-run (no Cypher): start years right (FY2023, three in FY2024, none earlier); lists the 25 shown as "the complete set" though G26 says 8 more (33) |
+| Q20 | ❌ | ❌ | Plan fixed (HAS_CUSTOMER), graph facts FTNT / NTNX / ADSK / TENB with quotes; CVLT ("Arrow Enterprise Computing Solutions") and S (Exclusive Networks, not named in the question) not matched. But "large share of revenue" went to text-to-Cypher, which returned only QLYS, and the answer trusted it: "no company" meets both conditions |
+| Q21 | ❌ | ❌ | Text-to-Cypher did not apply the exclusion this time: 9 rows (ESTC, TENB, S, RPD, QLYS, OTEX, MSFT, GEN, FTNT), of which only ESTC and OTEX never name PANW (checked in Neo4j); the answer trusted the labelled rows |
+| Q22 | ✅ | ⚠️ | Says no GTA VI revenue figure is given (right), but not that the game was unreleased (planned for Fall 2025): the plan has `year_to=2024` and no start, and the 5 passages are FY2016–19 MD&A; Cypher ran for "revenue amount" (no rows) |
+| Q23 | ✅ | ⚠️ | Does not accept the premise, but only says "no statement about an acquisition"; no partnership / Azure context: graph 0 facts (ACQUIRED only), passages without OpenAI, Cypher 0 rows |
+| Q24 | ✅ | ⚠️ | Right fiscal year (ended Jan 31, 2025), currencies, 83% / 81% in USD, hedging, immaterial FX; leaves out $5.2B and ±100 bp = $58M (the interest-rate passage starts after those sentences) |
+| Q25 | ⚠️ | ⚠️ | The segment paragraph (+$17.5B / 20%, Azure +30%) was retrieved this time (P1), but the answer used only P4's one-line "driven by Azure" |
+
+**Where the errors come from:**
+- **Text-to-Cypher is the weakest stage (Q20, Q21):** with the label "these rows already apply that
+  condition", a wrong query becomes a wrong answer. Q21's query was right in Run 3 and wrong in
+  Run 4 with the same plan: the Cypher model is not stable run to run. "Large share of revenue" is
+  not a graph property, so any query for it can only guess.
+- **Year filters cut off the context the question needs (Q17, Q22):** "after the October 2023 war"
+  became `year_from=2023` (no "before"), "through fiscal 2024" became `year_to=2024` with passages
+  from the oldest years.
+- **Answer model uses less than it was given (Q25, Q19, Q4):** right passage or "N more" note in the
+  sources, not used.
+- **Negative questions are now honest but thin (Q22, Q23):** no invented figures, but the facts that
+  explain the "no" (release date, partnership) are no longer retrieved.
+
+**Compared with Run 3:** 3 questions improved to ✅ (Q5, Q6, Q12) and 2 from ❌ to ⚠️ (Q4, Q19), mostly
+from the plan fixes (v9, temperature 0, re-ask) and the timing fix. 3 dropped from ✅ to ⚠️ (Q22,
+Q23, Q24), all text-only or negative questions where retrieval found less. No ❌ comes from the plan
+any more; both remaining ❌ come from text-to-Cypher.
