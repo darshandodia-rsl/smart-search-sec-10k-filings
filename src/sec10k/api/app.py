@@ -17,6 +17,10 @@ token use from it) as easily as by a person.
 Run it from the project root:  .venv/bin/python -m sec10k.api.app
 Host and port come from API_HOST / API_PORT in `.env` (default 127.0.0.1:8000).
 Then open http://127.0.0.1:8000/docs for the interactive API page.
+
+Web UI: if the React UI has been built (`cd ui && npm run build`, output in `ui/dist/`),
+the same server also serves it at http://127.0.0.1:8000/, so one command runs everything.
+The UI is picked up when the server starts; rebuild it, then restart the server.
 """
 
 import json
@@ -29,10 +33,11 @@ from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from neo4j.exceptions import ServiceUnavailable
 from pydantic import BaseModel, Field
 
-from sec10k.config import API_HOST, API_PORT, API_REQUEST_LOG, EMBED_MODEL, NEO4J_URI
+from sec10k.config import API_HOST, API_PORT, API_REQUEST_LOG, EMBED_MODEL, NEO4J_URI, UI_DIST
 from sec10k.embeddings import get_embed_model
 from sec10k.graph.store import close_shared_graph_store, shared_graph_store
 from sec10k.llm.providers import BudgetExceeded
@@ -223,6 +228,13 @@ def _log_request(record: dict, started: float, status: int,
     if error:
         record["error"] = error
     log.info(json.dumps(record, ensure_ascii=False))
+
+
+# The built web UI, served at "/". Mounted after every API route, so /health, /query and
+# /docs are matched first and everything else is looked up in ui/dist/. Skipped when the UI
+# has not been built: the API works on its own (and in development the Vite server runs the UI).
+if (UI_DIST / "index.html").exists():
+    app.mount("/", StaticFiles(directory=UI_DIST, html=True), name="ui")
 
 
 def main() -> None:

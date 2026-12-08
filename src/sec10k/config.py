@@ -31,6 +31,7 @@ LOGS_DIR = DATA / "logs"                             # logs of long-running jobs
 EXTRACTION_LOG = LOGS_DIR / "extraction.log"         # the extraction runner's full log
 EXTRACTION_EVENTS = LOGS_DIR / "extraction_events.jsonl"  # notable run events, one JSON object per line
 API_REQUEST_LOG = LOGS_DIR / "api_requests.jsonl"   # one JSON object per /query request (API, Phase 7)
+UI_DIST = ROOT / "ui" / "dist"                       # built web UI (`cd ui && npm run build`), served by the API
 PROFILE_DIR = DATA / "profile"                       # output of the corpus profiling scripts
 HEADINGS_DIR = DATA / "headings"                     # cached bold/italic blocks per filing
 ENTITIES_DIR = DATA / "entities"                     # raw GLiNER entities per filing (tier 3, never edited)

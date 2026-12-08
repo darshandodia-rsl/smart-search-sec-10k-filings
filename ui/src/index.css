@@ -1,0 +1,546 @@
+/*
+ * Styles for the whole UI: colours, the home page, the search box, the results
+ * page, the details panel, answer markdown and citation chips.
+ * Colours live in CSS variables so the whole app can be restyled from one place.
+ */
+:root {
+  --bg: #faf9f5;
+  --panel: #ffffff;
+  --sunken: #f3f1eb;
+  --text: #29261b;
+  --muted: #73706a;
+  --border: #e8e5dc;
+  --accent: #c96442;
+  --accent-bg: #f8ebe4;
+  --warn: #9a6700;
+  --warn-bg: #fdf6e3;
+  --ok: #2f7d4f;
+  --bad: #b3402e;
+  --bad-bg: #fbecea;
+  --radius: 12px;
+  --column: 680px;   /* width of the results search box and the answer column */
+  font: 15px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button { font: inherit; color: inherit; }
+
+.muted { color: var(--muted); }
+
+/* ---------- Service status pill ---------- */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 12.5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-ok { color: var(--ok); }
+.status-bad { color: var(--bad); }
+
+/* ---------- Home page: title and one large search box, centred ---------- */
+.home {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-status {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 20px;
+}
+
+.home-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18vh 20px 0;
+}
+
+.home-title {
+  font-size: 44px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0 0 6px;
+}
+
+.home-sub {
+  margin: 0 0 28px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.home-note {
+  margin-top: 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- Search box (large on the home page, compact in the top bar) ---------- */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+
+.search:hover,
+.search:focus-within {
+  border-color: #d9cfc0;
+  box-shadow: 0 2px 10px rgba(41, 38, 27, 0.10);
+}
+
+.search-large { max-width: 640px; padding: 8px 8px 8px 20px; }
+.search-compact { max-width: 680px; padding: 4px 4px 4px 16px; }
+
+.search-icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 16px;
+  padding: 6px 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+}
+
+.search-compact input { font-size: 15px; }
+
+.search-go {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: white;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.search-compact .search-go { width: 32px; height: 32px; font-size: 16px; }
+.search-go:disabled { background: #e3d9cf; cursor: default; }
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid white;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Results page: top bar, answer column, optional details panel ---------- */
+.results-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* Three columns: title, search box centred on the page, status. The search box and
+   the answer column share one width (--column), so they line up when the panel is closed. */
+.topbar {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, var(--column)) 1fr;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar .logo { justify-self: start; }
+.topbar .search { max-width: none; }
+.topbar .status { justify-self: end; }
+
+.logo {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.results-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.results {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 0 20px;
+}
+
+/* Answer column: centred, as wide as the search box above it. */
+.results-inner {
+  max-width: var(--column);
+  margin: 0 auto;
+  padding: 20px 0 48px;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-bottom: 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.meta-warn { color: var(--warn); }
+
+.details-btn {
+  padding: 3px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.details-btn:hover,
+.details-btn-open { border-color: var(--accent); color: var(--accent); }
+.details-btn-open { background: var(--accent-bg); }
+
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.dots { display: inline-flex; gap: 4px; }
+
+.dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: blink 1.2s infinite ease-in-out;
+}
+
+.dots i:nth-child(2) { animation-delay: 0.15s; }
+.dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes blink {
+  0%, 80%, 100% { opacity: 0.25; transform: scale(0.85); }
+  40% { opacity: 1; transform: scale(1); }
+}
+
+.error-box {
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+/* ---------- Answer markdown ---------- */
+.answer > :first-child { margin-top: 0; }
+.answer > :last-child { margin-bottom: 0; }
+.answer p, .answer ul, .answer ol { margin: 0 0 12px; }
+.answer li { margin: 2px 0; }
+.answer h1, .answer h2, .answer h3, .answer h4 { font-size: 15.5px; margin: 18px 0 8px; }
+
+.answer table {
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 8px 0 14px;
+  font-size: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel);
+}
+
+.answer th,
+.answer td {
+  padding: 6px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.answer tr:last-child td { border-bottom: none; }
+.answer th { background: var(--sunken); font-weight: 600; }
+
+.answer code {
+  font-size: 13px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--sunken);
+}
+
+/* Citation chips. */
+.cite {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 6px;
+  margin: 0 2px;
+  vertical-align: 1px;
+  border: none;
+  border-radius: 999px;
+  background: var(--sunken);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.cite:hover,
+.cite-selected {
+  background: var(--accent);
+  color: white;
+}
+
+.cite-missing { text-decoration: line-through; }
+
+/* ---------- Results panel ---------- */
+.panel {
+  width: 440px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  padding: 18px 18px 32px;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 13.5px;
+}
+
+.panel-head {
+  position: sticky;
+  top: -18px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -18px -18px 12px;
+  padding: 12px 18px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-head h2 {
+  font-size: 15px;
+  margin: 0;
+}
+
+.panel-close {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.panel-close:hover { background: var(--sunken); color: var(--text); }
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.tile {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sunken);
+}
+
+.tile-label {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.tile-value {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.panel-section { margin-top: 22px; }
+
+.panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+
+.count {
+  font-size: 11px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--sunken);
+  letter-spacing: 0;
+}
+
+.panel h4 {
+  font-size: 12.5px;
+  font-weight: 600;
+  margin: 14px 0 6px;
+}
+
+.panel p { margin: 0; }
+
+.tokens {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tokens th,
+.tokens td {
+  padding: 4px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.tokens th { color: var(--muted); font-weight: normal; font-size: 12px; }
+.tokens .num { text-align: right; padding-right: 14px; font-variant-numeric: tabular-nums; }
+.tokens td:last-child { text-align: right; }
+
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+
+.badge-muted { background: var(--sunken); color: var(--muted); }
+.badge-accent { background: var(--accent-bg); color: var(--accent); }
+.badge-warn { background: #f6e5b8; color: var(--warn); text-transform: capitalize; }
+
+.route {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.route li { margin: 3px 0; }
+.route li::marker { color: var(--muted); }
+
+.callout {
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+}
+
+.callout-warn { background: var(--warn-bg); }
+.callout-bad { background: var(--bad-bg); color: var(--bad); }
+.check-statement { margin: 6px 0 4px; }
+
+/* Long text cut to three lines until opened. */
+.clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.source {
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  scroll-margin: 12px;
+}
+
+.source-selected {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.source-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  margin-bottom: 4px;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.source-key {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--sunken);
+}
+
+.source-selected .source-key { background: var(--accent); color: white; }
+
+.source-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  color: #4a463d;
+}
+
+/* ---------- Medium and narrow screens ---------- */
+/* Too narrow for title, search box and status on one centred row: the search box gets
+   its own row, centred at the answer column's width so the two still line up. */
+@media (max-width: 1100px) {
+  .topbar { grid-template-columns: 1fr auto; gap: 10px 14px; }
+  .topbar .search { grid-row: 2; grid-column: 1 / -1; justify-self: center; width: 100%; max-width: var(--column); }
+}
+
+/* Narrow: the panel covers the results instead of squeezing them. */
+@media (max-width: 900px) {
+  .results-body { position: relative; }
+  .panel { position: absolute; inset: 0; width: auto; border-left: none; }
+  .home-title { font-size: 34px; }
+}
