@@ -5,8 +5,8 @@ A GraphRAG system over 10-K filings of 130 US tech companies (fiscal years 2015�
 production team would: resumable, budgeted ingestion and swappable LLM backends.
 
 **Status (2026-12-07):** Phases 0–7 done (ingestion, extraction pipeline, entity resolution,
-hybrid retrieval, FastAPI service). Phase 8 (full-corpus run) in progress: 115 of 130 companies
-extracted. Next: a UI (7b) and RAGAS evaluation (7c). See [`PLAN.md`](PLAN.md) for phases and the
+hybrid retrieval, FastAPI service) and the web UI (7b). Phase 8 (full-corpus run) in progress: 115 of
+130 companies extracted. Next: RAGAS evaluation (7c). See [`PLAN.md`](PLAN.md) for phases and the
 progress log.
 
 ## Stack
@@ -17,6 +17,7 @@ progress log.
   - Claude Sonnet via `claude -p` (a workaround for free-tier limits)
   - Gemini via Google Antigravity `agy` (a second workaround, with its own quota)
 - **API:** FastAPI + uvicorn
+- **UI:** React + TypeScript (Vite), markdown answers via react-markdown; needs Node.js
 
 ## Setup
 Requires Python 3.12, Docker (e.g. OrbStack), and optionally the `claude` and `agy` CLIs.
@@ -60,6 +61,19 @@ arguments limit a step to some companies.
 .venv/bin/python -m sec10k.api.app                        # API on 127.0.0.1:8000 (GET /health, POST /query)
 ```
 
+### Web UI
+A search page over the API: ask a question from a Google-style home page, read the answer with clickable
+source citations, and open its details (question type, route, time, tokens, plan warnings, claim check,
+sources) in a side panel, which stays closed until you ask for it.
+
+```bash
+cd ui && npm install && npm run build && cd ..   # once, and after every UI change
+.venv/bin/python -m sec10k.api.app                # UI + API: http://127.0.0.1:8000/
+
+# While working on the UI: live reload on http://localhost:5173 (API must be running too)
+cd ui && npm run dev
+```
+
 ## Layout
 ```
 src/sec10k/            GraphRAG code, one Python package (run: .venv/bin/python -m sec10k.<module>)
@@ -94,6 +108,17 @@ src/sec10k/            GraphRAG code, one Python package (run: .venv/bin/python 
 ├── api/
 │   └── app.py             FastAPI service: GET /health, POST /query, JSON request log
 └── analysis/            one-off studies, not part of the pipeline
+
+ui/                    React + TypeScript web UI (Vite)
+├── vite.config.ts       dev server; proxies /api to the FastAPI service
+└── src/
+    ├── api.ts             typed calls to /health and /query (types mirror api/app.py)
+    ├── App.tsx            home page + results page, service status, opens / closes the details panel
+    ├── SearchBox.tsx      the search box (large on the home page, compact in the results top bar)
+    ├── Answer.tsx         answer markdown with clickable citation chips
+    ├── citations.ts       finds citations ([G3], [G1, P2], 【G1‑G11】) in an answer
+    ├── text.ts            shows LLM no-break spaces as normal spaces
+    └── ResultsPanel.tsx   details panel: route, time, tokens, warnings, claim check, sources
 
 corpus/                scripts + frozen snapshot to rebuild the corpus (see below)
 ├── step1_candidates.py, step1b_extras.py, step2_select.py   company selection

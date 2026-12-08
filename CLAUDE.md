@@ -90,6 +90,7 @@ smart-search-sec-10k-filings/      ← project root (run commands from here)
 │   ├── retrieval/                 ← query plan, vector + graph search, text-to-Cypher, hybrid answerer
 │   ├── api/                       ← FastAPI service (/health, /query)
 │   └── analysis/                  ← one-off studies; may import the pipeline, never the reverse
+├── ui/                            ← React + TypeScript web UI (Vite); talks to the API via /api
 ├── corpus/                        ← scripts + frozen snapshot to rebuild the corpus (in git)
 └── data/                          ← git-ignored
     └── edgar-software-corpus/     ← downloaded corpus + crawler (treat as read-only)
