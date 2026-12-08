@@ -1,6 +1,6 @@
 ---
 name: wind-down
-description: End the working day on the smart-search-sec-10k-filings project. Gracefully stops any running project jobs (ingestion, embedding, API server), stops every Docker container, and then quits OrbStack itself, so nothing is left running or half-written. Use when the user says "wind down", "end of day", "shut everything down" or "stop all containers".
+description: End the working day on the smart-search-sec-10k-filings project. Gracefully stops any running project jobs (ingestion, embedding, extraction runners, the FastAPI server and the UI's Vite dev server), stops every Docker container, and then quits OrbStack itself, so nothing is left running or half-written. Use when the user says "wind down", "end of day", "shut everything down" or "stop all containers".
 disable-model-invocation: true
 argument-hint: "[groq | agy | sonnet]   (a name = stop only that extraction backend's runner)"
 ---
@@ -21,13 +21,18 @@ process also runs other backends (an older runner started with several), say so 
 stopping it, since it would stop those too. Stop it as in step 1.3–1.6 (SIGINT, wait, SIGTERM),
 report, and end here. If no runner for it is alive, say so.
 
-## 1. Stop project jobs first (they write to Neo4j)
+## 1. Stop project jobs and servers first (they use Neo4j)
 
-Ingestion and embedding jobs write to Neo4j, so they must stop before the database does.
+Ingestion and embedding jobs write to Neo4j, and the API server holds connections to it, so they must
+stop before the database does. Always stop the servers too, even if they look idle.
 
 1. List what is running:
-   `pgrep -fl "sec10k|uvicorn"` (macOS `pgrep` uses extended regex by default; do not pass `-E`).
-   Project jobs are `python -m sec10k.<module>`; later also a FastAPI/uvicorn server.
+   `pgrep -fl "sec10k|uvicorn|smart-search-sec-10k-filings/ui/node_modules"` (macOS `pgrep` uses
+   extended regex by default; do not pass `-E`). This finds:
+   - project jobs: `python -m sec10k.<module>` (ingestion, embedding, extraction runners, ...)
+   - the **FastAPI server**: `python -m sec10k.api.app` (or a `uvicorn` process)
+   - the **UI dev server**: Vite, started by `npm run dev` in `ui/` (a `node …/ui/node_modules/.bin/vite`
+     process; stopping it also ends its `npm run dev` parent)
    Ignore the shell that is running this very check, this Claude session, and any `claude` processes.
 2. If nothing matches, say "no project jobs running" and go to step 2.
 3. For each match, ask it to stop gracefully with **SIGINT** (`kill -INT <pid>`), the same as Ctrl+C.
@@ -58,8 +63,9 @@ Only after step 2 shows no running containers (`docker ps` empty), free the memo
 
 ## 4. Verify and report
 
-- `docker ps` shows no running containers, and `pgrep -fl sec10k` finds only the checking shell.
-- Report in a short list: what jobs were stopped (and whether SIGINT was enough), which containers
+- `docker ps` shows no running containers, and
+  `pgrep -fl "sec10k|uvicorn|smart-search-sec-10k-filings/ui/node_modules"` finds only the checking shell.
+- Report in a short list: what jobs and servers were stopped (and whether SIGINT was enough), which containers
   were stopped, whether OrbStack was quit, and anything that would not stop.
 - Remind the user, in one line each (do not do these unasked): whether `git status --short` shows
   uncommitted changes, and that `PLAN.md`'s progress log is updated if a step was finished today.
