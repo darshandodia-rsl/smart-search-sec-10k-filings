@@ -18,3 +18,9 @@ JPMorgan Chase Bank N.A.,JPMorgan Chase,SAME,filings name the bank as JPMorgan; 
 Dynamics CRM,Microsoft Dynamics,DIFFERENT,not an owner link: the Dynamics products link to Microsoft directly
 Microsoft Dynamics 365,Microsoft Dynamics,DIFFERENT,see Dynamics CRM / Microsoft Dynamics
 Microsoft Dynamics AX,Microsoft Dynamics,DIFFERENT,see Dynamics CRM / Microsoft Dynamics
+"Caesars Entertainment Operating Company, Inc.",Caesars Entertainment,SUBSIDIARY_OF,the operating subsidiary of Caesars Entertainment (own bankruptcy in 2015); LLM said DIFFERENT
+"Caesars Entertainment Operating Company, Inc.",Caesars,DIFFERENT,"short name 'Caesars' means the parent, not the operating subsidiary; LLM said SAME"
+Expedia.com,"Expedia Group, Inc.",SAME,Expedia.com is Expedia Group's own site; LLM said DIFFERENT
+PayU Payment Solutions (Pty) Ltd,PayU,SUBSIDIARY_OF,PayU's South African legal entity; LLM said SAME
+PayU Payments Private Limited,PayU,SUBSIDIARY_OF,PayU's Indian legal entity; LLM said SAME
+BAE Systems Detica,BAE,SUBSIDIARY_OF,"Detica was a BAE Systems unit, not BAE itself; LLM said SAME"

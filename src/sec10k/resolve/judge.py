@@ -226,6 +226,9 @@ def dry_run(size: int) -> None:
     keys = name_inventory()
     match_aliases(keys)
     calls = batches(keys, size)
+    if not calls:
+        print("0 pairs to judge: every pair marked to_llm already has a decision.")
+        return
     user = [prompt(c, keys) for c in calls]
     est = [(len(SYSTEM) + len(u)) // 4 for u in user]   # ~4 characters per token, as the budgets do
     pick = next((i for i, c in enumerate(calls) if any("amazon" in p[1] for p in c)), 0)

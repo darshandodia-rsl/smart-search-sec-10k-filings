@@ -179,3 +179,4 @@ AI,C3 AI,,,
 AI,C3 IoT,,,former company name
 EVTC,Evertec,,,
 EVTC,EVERTEC,,,
+MBLY,Intel Mobileye,,,"name competitors used while Intel owned Mobileye (Aurora 10-Ks); the Mobileye alias already matches it in text, this row lets entity resolution map the extracted name to MBLY"
