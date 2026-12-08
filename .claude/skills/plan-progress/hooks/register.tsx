@@ -303,7 +303,9 @@ const C = {
   border: '#586069',
 }
 
-type Phase = { n: number; title: string; done: boolean; goal: string; bullets: string[] }
+// `id` is the phase label as written in PLAN.md ("7", "7b"); `n` is its position
+// in the file, used for ordering.
+type Phase = { n: number; id: string; title: string; done: boolean; goal: string; bullets: string[] }
 type Row = { date: string; step: string; what: string; open: string }
 
 const clip = (s: string, w: number) =>
@@ -315,11 +317,12 @@ const clean = (s: string) =>
 function parsePlan(text: string) {
   const phases: Phase[] = []
   for (const part of text.split(/\n(?=## )/)) {
-    const m = part.match(/^## Phase (\d+): (.*)/)
+    const m = part.match(/^## Phase (\d+[a-z]?): (.*)/)
     if (!m || !m[1] || !m[2]) continue
     const goal = part.match(/\*\*Goal:\*\*\s*(.*)/)?.[1] ?? ''
     phases.push({
-      n: Number(m[1]),
+      n: phases.length,
+      id: m[1],
       title: m[2].replace(/✅.*$/, '').trim(),
       done: m[2].includes('✅'),
       goal: clean(goal),
@@ -731,7 +734,7 @@ export const register: Register = on => {
     const barW = Math.max(8, Math.min(30, cols - 8))
     const filled = Math.round((pct / 100) * barW)
 
-    const curRows = cur ? rows.filter(r => r.step.startsWith(`${cur.n}.`)) : []
+    const curRows = cur ? rows.filter(r => r.step.startsWith(`${cur.id}.`)) : []
     const steps: string[] = []
     for (const r of curRows) if (!steps.includes(r.step)) steps.push(r.step)
     // Upcoming steps: ids like "(2.4)" or "→ 2.4" named in the open items of
@@ -744,7 +747,7 @@ export const register: Register = on => {
         for (const seg of r.open.split(/(?<=[.;])\s+/)) {
           for (const m of seg.matchAll(/(\d+)\.(\d+\w*)/g)) {
             const id = `${m[1]}.${m[2]}`
-            if (m[1] !== String(cur.n) || seenIds.has(id)) continue
+            if (m[1] !== cur.id || seenIds.has(id)) continue
             if (loggedIds.some(l => l.startsWith(id) || id.startsWith(l))) continue
             seenIds.add(id)
             const label = seg.replace(/\(?\d+\.\d+\w*\)?/g, '').replace(/[→.;]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -756,12 +759,22 @@ export const register: Register = on => {
     }
     const last = rows.at(-1)
 
-    // Keep the timeline short: only the newest KEEP completed phases, and only
-    // the newest KEEP completed steps of the current phase, are listed. The
-    // rest collapse into a one-line count.
+    // Keep the timeline short: only the newest KEEP completed top-level phases,
+    // and only the newest KEEP completed steps of the current phase, are listed.
+    // The rest collapse into a one-line count. A sub-phase ("7b") is listed
+    // under its parent ("7") and shown only when the parent is; a parent with
+    // an unfinished sub-phase is never hidden.
     const KEEP = 3
-    const hiddenPhases = Math.max(0, doneCount - KEEP)
-    const shownPhases = phases.filter(p => !(p.done && p.n < (phases.filter(q => q.done)[hiddenPhases]?.n ?? 0)))
+    const isSub = (p: Phase) => /[a-z]$/.test(p.id)
+    const parentId = (p: Phase) => p.id.replace(/[a-z]$/, '')
+    const subsDone = (t: Phase) => phases.every(s => !isSub(s) || parentId(s) !== t.id || s.done)
+    const topsDone = phases.filter(p => !isSub(p) && p.done && subsDone(p))
+    const hiddenPhases = Math.max(0, topsDone.length - KEEP)
+    const cutoff = topsDone[hiddenPhases]?.n ?? 0
+    const shownTops = new Set(
+      phases.filter(p => !isSub(p) && !(p.done && subsDone(p) && p.n < cutoff)).map(p => p.id),
+    )
+    const shownPhases = phases.filter(p => shownTops.has(isSub(p) ? parentId(p) : p.id))
     const hiddenSteps = Math.max(0, steps.length - KEEP)
     const shownSteps = steps.slice(hiddenSteps)
 
@@ -865,14 +878,16 @@ export const register: Register = on => {
               const glyph = p.done ? '●' : isCur ? '◐' : '○'
               const color = p.done ? C.done : isCur ? C.current : C.pending
               const rail = p.done ? C.done : C.track
+              const next = shownPhases[i + 1]
               return (
                 <Box flexDirection="column">
+                <Box flexDirection="column" paddingLeft={isSub(p) ? 2 : 0}>
                   <Text color={color} bold={isCur}>
-                    {glyph} {p.n} {clip(p.title, w - 4)}
+                    {glyph} {p.id} {clip(p.title, w - 4 - (isSub(p) ? 2 : 0))}
                   </Text>
                   {isCur && !compact && (
                     <Box paddingLeft={2}>
-                      <Text color={C.muted}>{clip(p.goal, w - 4)}</Text>
+                      <Text color={C.muted}>{clip(p.goal, w - 4 - (isSub(p) ? 2 : 0))}</Text>
                     </Box>
                   )}
                   {isCur && hiddenSteps > 0 && (
@@ -894,7 +909,9 @@ export const register: Register = on => {
                         <Text color={C.pending}>○ {clip(u, w - 6)}</Text>
                       </Box>
                     ))}
-                  {i < shownPhases.length - 1 && <Text color={rail}>│</Text>}
+                </Box>
+                {/* The rail sits outside the indent so it lines up with the top-level dots. */}
+                {next && !isSub(next) && <Text color={rail}>│</Text>}
                 </Box>
               )
             })}
