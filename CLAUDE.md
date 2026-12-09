@@ -74,28 +74,11 @@ than speed.
   resumable. Losing a day's quota to a crash is a bug.
 
 ## Project layout
-```
-smart-search-sec-10k-filings/      ← project root (run commands from here)
-├── CLAUDE.md, PLAN.md, PROGRESS_LOG.md, README.md, benchmark.md
-├── .venv/                         ← the ONE virtual env (Python 3.12) for everything
-├── pyproject.toml                 ← makes src/sec10k an installable package (pip install -e .)
-├── src/sec10k/                    ← all GraphRAG code: ONE package, run with `python -m sec10k.<module>`
-│   ├── config.py                  ← shared paths/settings; never compute paths from __file__ elsewhere
-│   ├── llm/                       ← LLM backends
-│   ├── embeddings.py              ← the one embedding model (chunker tokenizer must match it)
-│   ├── ingest/                    ← pipeline: loader, headings, chunker, embed
-│   ├── graph/                     ← Neo4j store, schema, graph writers, entity-name vectors
-│   ├── extract/                   ← extraction tiers: alias/pattern matching, local NLP, LLM
-│   ├── extraction_pipeline/       ← runs LLM extraction at scale: planner, job store, batcher, router, worker
-│   ├── resolve/                   ← entity resolution: entity map, LLM pair judge, risk/theme clusters
-│   ├── retrieval/                 ← query plan, vector + graph search, text-to-Cypher, hybrid answerer
-│   ├── api/                       ← FastAPI service (/health, /query)
-│   └── analysis/                  ← one-off studies; may import the pipeline, never the reverse
-├── ui/                            ← React + TypeScript web UI (Vite); talks to the API via /api
-├── corpus/                        ← scripts + frozen snapshot to rebuild the corpus (in git)
-└── data/                          ← git-ignored
-    └── edgar-software-corpus/     ← downloaded corpus + crawler (treat as read-only)
-```
+- All code is one package, `src/sec10k`; run modules with `python -m sec10k.<module>` from the project root.
+- `config.py` holds shared paths/settings; never compute paths from `__file__` elsewhere.
+- The chunker's tokenizer must match the model in `embeddings.py`.
+- `analysis/` may import the pipeline, never the reverse.
+- `data/edgar-software-corpus/` is read-only.
 - Use `.venv/bin/python` / `.venv/bin/pip`. Don't create other venvs.
 - **Large docs: never read them whole** (each is 40K+ tokens). `PROGRESS_LOG.md`: read the last
   rows (`tail -n 15 PROGRESS_LOG.md`) or grep for a step/date. `benchmark.md`: get the outline with

@@ -1,6 +1,6 @@
 ---
 name: start-up
-description: Start the working day on the smart-search-sec-10k-filings project. Makes sure Docker is up, starts the Neo4j container and waits until it answers, checks the Python environment and today's LLM budgets, and says where the project was left off. Use when the user says "start up", "start the day", "get everything running" or "boot the project".
+description: Start the working day on the smart-search-sec-10k-filings project. Makes sure Docker is up, starts the Neo4j container and waits until it answers, checks the Python environment and today's LLM budgets, and says where the project was left off. With the argument `web` (`/start-up web`) it also starts the FastAPI service that serves the web UI. Use when the user says "start up", "start the day", "get everything running" or "boot the project".
 disable-model-invocation: true
 ---
 
@@ -9,6 +9,10 @@ disable-model-invocation: true
 Bring the project to a ready-to-work state. Run commands from the project root. Say in one line
 what you are about to start before starting it. Do **not** start ingestion, embedding or other
 long jobs: they use LLM budget and memory, and the user decides when to run them.
+
+**Argument:** `web` (optional). Only when the user passes it, run step 3b to start the API + web UI
+server. Without it, skip 3b: the server loads the embedding model and holds memory the whole
+time it runs, so it is opt-in.
 
 ## 1. Docker
 
@@ -36,6 +40,19 @@ long jobs: they use LLM budget and memory, and the user decides when to run them
 Run `.venv/bin/python -c "import sec10k; print('sec10k ok')"`. If it fails, tell the user and
 suggest `.venv/bin/pip install -e .`; do not install anything unasked.
 
+## 3b. API + web UI (only with `web`)
+
+1. If something already answers `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/health`
+   with 200, say it is already running and skip the rest of this step.
+2. If `ui/dist/index.html` is missing, say the UI is not built (`cd ui && npm install && npm run build`)
+   and that only the API will be available; do not build it unasked.
+3. Start the server in the background, logging to a file:
+   `nohup .venv/bin/python -m sec10k.api.app > data/logs/api_server.log 2>&1 &`
+4. Poll `/health` every 3 seconds for up to 90 seconds (loading the embedding model takes a while).
+   Ready when it returns 200 (`"status": "ok"`). If it returns 503 or never answers, show
+   `tail -n 20 data/logs/api_server.log` and mark Web ✗.
+5. Tell the user how to stop it later: `pkill -f "sec10k.api.app"`.
+
 ## 4. Today's budgets
 
 Read `data/state/budget_groq.json` and `data/state/budget_claude_cli.json` if they exist. Each holds
@@ -54,9 +71,9 @@ the last row of the progress log, and the next step. Also show `git status -sb` 
 End with a short ready-check:
 
 ```
-Docker ✓   Neo4j ✓ (browser http://localhost:7474, N nodes)   Python ✓
+Docker ✓   Neo4j ✓ (browser http://localhost:7474, N nodes)   Python ✓   Web ✓ (http://127.0.0.1:8000/)
 Budgets: Groq X / 200,000   Claude Y / 2,000,000
 Left off: <one line>.  Next: <one line>.
 ```
 
-Mark anything that failed with ✗ and say what is needed. Then stop and wait for the user.
+Show the `Web` item only when `web` was passed. Mark anything that failed with ✗ and say what is needed. Then stop and wait for the user.
