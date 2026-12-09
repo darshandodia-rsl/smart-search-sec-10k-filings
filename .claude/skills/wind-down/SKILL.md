@@ -68,5 +68,5 @@ Only after step 2 shows no running containers (`docker ps` empty), free the memo
 - Report in a short list: what jobs and servers were stopped (and whether SIGINT was enough), which containers
   were stopped, whether OrbStack was quit, and anything that would not stop.
 - Remind the user, in one line each (do not do these unasked): whether `git status --short` shows
-  uncommitted changes, and that `PLAN.md`'s progress log is updated if a step was finished today.
+  uncommitted changes, and that the progress log (`PROGRESS_LOG.md`) is updated if a step was finished today.
 - State whether OrbStack was quit. `/start-up` starts it again (`open -a OrbStack`).

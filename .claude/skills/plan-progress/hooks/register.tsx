@@ -4,7 +4,7 @@ import type { Register } from 'claude-code'
 import type { AgyMeters, Meter } from '../types'
 
 const PANE = 'plan-progress'
-// Bumped after each tool call so the pane re-reads PLAN.md, git and budgets.
+// Bumped after each tool call so the pane re-reads PLAN.md, PROGRESS_LOG.md, git and budgets.
 const tick = atom({ plugin: 'plan-progress', key: 'tick' } as const, 0, {
   shape: 'tick-1',
 })
@@ -723,7 +723,9 @@ export const register: Register = on => {
 
     let plan
     try {
-      plan = parsePlan(await $.fs.read('PLAN.md'))
+      // Phases come from PLAN.md, log rows from PROGRESS_LOG.md (the panel still works without it).
+      const log = await $.fs.read('PROGRESS_LOG.md').catch(() => '')
+      plan = parsePlan((await $.fs.read('PLAN.md')) + '\n' + log)
     } catch {
       return <Text dimColor>PLAN.md not found in the working directory.</Text>
     }

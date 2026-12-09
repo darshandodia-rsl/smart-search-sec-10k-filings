@@ -6,8 +6,8 @@ production team would: resumable, budgeted ingestion and swappable LLM backends.
 
 **Status (2026-12-07):** Phases 0–7 done (ingestion, extraction pipeline, entity resolution,
 hybrid retrieval, FastAPI service) and the web UI (7b). Phase 8 (full-corpus run) in progress: 115 of
-130 companies extracted. Next: RAGAS evaluation (7c). See [`PLAN.md`](PLAN.md) for phases and the
-progress log.
+130 companies extracted. Next: RAGAS evaluation (7c). See [`PLAN.md`](PLAN.md) for phases and
+[`PROGRESS_LOG.md`](PROGRESS_LOG.md) for the progress log.
 
 ## Stack
 - **Graph + vector store:** Neo4j 5.26 Community (Docker)
@@ -133,7 +133,8 @@ docker-compose.yml     Neo4j
 pyproject.toml         makes src/sec10k installable; versions stay pinned in requirements.txt
 requirements.txt       pinned dependencies for the project venv
 .env.example           every setting; copy to .env (git-ignored) for secrets
-PLAN.md                phases and progress log
+PLAN.md                phases and plans
+PROGRESS_LOG.md        progress log, one row per completed step
 COMEBACK_LATER.md      open items parked for later, grouped by phase (local only, git-ignored)
 benchmark.md           benchmark questions, expected answers and recorded runs per method
 CLAUDE.md              working rules for Claude Code sessions

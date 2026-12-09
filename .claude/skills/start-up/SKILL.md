@@ -45,7 +45,8 @@ Claude CLI self-cap 2,000,000 tokens/day).
 
 ## 5. Where we left off
 
-Read `PLAN.md` and `COMEBACK_LATER.md` (if present). In three lines or fewer: the current phase,
+Read `PLAN.md`, `COMEBACK_LATER.md` (if present) and the last rows of `PROGRESS_LOG.md`
+(`tail -n 15`, never the whole file). In three lines or fewer: the current phase,
 the last row of the progress log, and the next step. Also show `git status -sb` in one line.
 
 ## 6. Report

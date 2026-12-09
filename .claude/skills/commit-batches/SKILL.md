@@ -13,14 +13,14 @@ This skill only **stages** and **proposes messages**. Never run `git commit` or 
 ## 1. Survey
 - Run `git status --short` and `git diff HEAD --stat`. Untracked files do not show in the diff,
   so list them from the status output.
-- Skim the diffs (and the `PLAN.md` progress log) enough to know which changes belong together.
+- Skim the diffs (and the last rows of `PROGRESS_LOG.md`) enough to know which changes belong together.
   Ignore secrets and git-ignored files (`.env`, `data/`); warn if one is about to be staged.
 - Run `git reset -q` first if the index already holds a partial or mixed selection, so every
   batch is staged from scratch.
 
 ## 2. Plan the batches
 Group by purpose, not by folder: one feature or fix = code + the config/dependency files it
-needs. Put `PLAN.md` (and other docs) in a **last** batch. Say the full plan in a short list
+needs. Put `PLAN.md`, `PROGRESS_LOG.md` (and other docs) in a **last** batch. Say the full plan in a short list
 (batch number, files, one-line purpose) before staging the first batch. If a single file mixes
 two purposes, say so and keep it in the batch where most of it belongs (no `git add -p`;
 interactive flags are not supported).

@@ -1,7 +1,8 @@
 # Instructions for Claude sessions in this project
 
-Read this file and `PLAN.md` at the start of every session. `PLAN.md` holds the phases and the
-progress log. This file covers *how* to work.
+Read this file and `PLAN.md` at the start of every session. `PLAN.md` holds the phases;
+`PROGRESS_LOG.md` holds the progress log (read only its last rows, see "Large docs" below).
+This file covers *how* to work.
 
 ## What this project is
 A GraphRAG system over SEC 10-K filings (130 US tech companies, fiscal years 2015–2024,
@@ -29,8 +30,8 @@ than speed.
    raise it and ask. Don't work around it.
 7. **Be honest about results.** If something failed, was skipped or is only partly working,
    say so plainly.
-8. **Update the progress log** in `PLAN.md` at the end of each completed step: date, what was
-   done, and anything still open.
+8. **Update the progress log** in `PROGRESS_LOG.md` (new row at the bottom) at the end of each
+   completed step: date, what was done, and anything still open.
 9. **Code comments (every file you generate).**
    - **Doc comments everywhere:** every file (module docstring), class and method/function gets one.
    - **Plain language:** write them simply, as if explaining to someone new to the code.
@@ -38,7 +39,7 @@ than speed.
      overall project (where it fits in the pipeline, what depends on it).
    - **Fresh perspective only:** describe the code as it is now. No history or trade-off
      stories ("because X couldn't be done, we did Z", "changed from…", "previously…").
-     That belongs in `PLAN.md`'s progress log, not in the code.
+     That belongs in the progress log (`PROGRESS_LOG.md`), not in the code.
 
 ## Settled decisions (don't change without asking)
 | Area | Decision | Why |
@@ -75,7 +76,7 @@ than speed.
 ## Project layout
 ```
 smart-search-sec-10k-filings/      ← project root (run commands from here)
-├── CLAUDE.md, PLAN.md, README.md
+├── CLAUDE.md, PLAN.md, PROGRESS_LOG.md, README.md, benchmark.md
 ├── .venv/                         ← the ONE virtual env (Python 3.12) for everything
 ├── pyproject.toml                 ← makes src/sec10k an installable package (pip install -e .)
 ├── src/sec10k/                    ← all GraphRAG code: ONE package, run with `python -m sec10k.<module>`
@@ -96,6 +97,9 @@ smart-search-sec-10k-filings/      ← project root (run commands from here)
     └── edgar-software-corpus/     ← downloaded corpus + crawler (treat as read-only)
 ```
 - Use `.venv/bin/python` / `.venv/bin/pip`. Don't create other venvs.
+- **Large docs: never read them whole** (each is 40K+ tokens). `PROGRESS_LOG.md`: read the last
+  rows (`tail -n 15 PROGRESS_LOG.md`) or grep for a step/date. `benchmark.md`: get the outline with
+  `grep -n '^#' benchmark.md`, then read only the section you need by line range.
 - The edgar-crawler's own pins don't support Python 3.12; the versions verified to reproduce the
   corpus are pinned in `corpus/requirements.txt`. How to rebuild the corpus: README.md.
 - Secrets live in `.env` (git-ignored); `.env.example` lists every setting.
