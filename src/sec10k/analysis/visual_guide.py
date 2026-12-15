@@ -12,7 +12,11 @@ pipeline's own code and stored results:
   7. extraction tiers: tier 2 (corpus-company aliases, cue phrases), tier 3 (GLiNER), the
      route decision, change detection against FY2023, and tier 4 (the LLM answer + validation)
   8. what the graph writer stored, and how entity resolution named each entity
-  9. retrieval: one real question through the hybrid answerer, with the ranking around the chunk
+  9. retrieval: four real questions (SCENARIOS) through the hybrid answerer, each routed to
+     a different Cypher template: one company's own facts by year, a company widened to its
+     subsidiaries and products, a topic matched by meaning + clusters + keyword, and a
+     ranking across companies. Each records which branches it actually used; the first
+     also shows the vector ranking around our chunk
  10. graph views: four Cypher queries (structure, our chunk's facts, two-hop neighbourhood,
      the retrieval pattern) with the nodes and relationships they return, for drawing
 Everything goes into learnings/visual-guide/trace.js (one JSON object), which the guide page
@@ -21,8 +25,8 @@ outside the git repo: the guide is study material, not part of the codebase.
 
 Why it is needed: the guide must show real data, not mock-ups, and must be rebuildable
 when the pipeline changes. This module is read-only for the corpus, the caches and Neo4j;
-the only cost is the retrieval step, which makes a few cached Groq calls (the plan and the
-answer), so a re-run with an unchanged question and graph costs nothing.
+the only cost is the retrieval step, which makes a few cached Groq calls per scenario (the
+route and the answer), so a re-run with unchanged questions and graph costs nothing.
 
 Run from the project root (Neo4j must be running):
     .venv/bin/python -m sec10k.analysis.visual_guide
@@ -48,8 +52,28 @@ TICKER = "PANW"
 FISCAL_YEAR = 2024
 SECTION = "item_1A"
 CHUNK_ID = "0001327567-24-000029:item_1A:0021"
-QUESTION = ("Which companies did Palo Alto Networks name as competitors in fiscal 2024, "
-            "and which of them were new compared to 2020?")
+
+# The questions whose retrieval the guide shows, one tab each. The first one's answer cites
+# our chunk; the others are picked so that each goes to a different template and, together,
+# they show name widening, topic matching and ranking. Q31 and Q7 keep their benchmark.md
+# wording, so the guide's answers can be compared with the graded ones there.
+SCENARIOS = [
+    {"id": "competitors_over_time", "title": "Competitors over time",
+     "question": ("Which companies did Palo Alto Networks name as competitors in fiscal 2024, "
+                  "and which of them were new compared to 2020?"),
+     "shows": "facts_of template: one company's own COMPETES_WITH facts with their fiscal years",
+     "ranking_view": True},
+    {"id": "company_and_its_parts", "title": "A company and its parts",
+     "question": "Which companies name Amazon or Amazon Web Services as a competitor?",
+     "shows": "named_by template: a named company widened to its subsidiaries and products"},
+    {"id": "topic", "title": "A topic across companies",
+     "question": "Which companies describe AI as a risk in fiscal 2024?",
+     "shows": ("topic_companies template: a topic matched to Risk/Theme names by meaning, "
+               "widened to their clusters, plus a keyword match")},
+    {"id": "ranked", "title": "Ranked across companies",
+     "question": "Which risks are shared by the most companies?",
+     "shows": "top_shared_risks template: filing companies counted per risk cluster"},
+]
 
 # Written as a script (window.TRACE = {...}) so the page also works when opened straight from disk:
 # browsers do not let a file:// page fetch a separate JSON file.
@@ -386,49 +410,160 @@ def candidate_fates(raw: list[dict], per_company: int | None, n_passages: int) -
     return out
 
 
-def retrieval() -> dict:
-    """Run the hybrid answerer on QUESTION and record the plan, graph result, ranking and answer.
+def anchors_used(route) -> list[dict]:
+    """Which graph nodes each name in the question was pinned to, and why each node is there.
 
-    The ranking view re-runs the same filtered vector search with a deeper candidate list, so
-    the guide can show where our chunk sits among its neighbours and which near-copies were
-    folded into one passage. It also records our chunk's rank with no filters (plain RAG).
+    A linked company is widened to the nodes linked to it as subsidiary or product
+    (`graph_search.anchor_ids`), so asking about Amazon also finds facts about Amazon Web
+    Services. The query only shows `$ids`, so the guide needs this list to show the widening.
+    Names to exclude ("not Microsoft") are widened the same way. Unlinked names are kept,
+    with their near misses, so the guide can show why a name was dropped.
+    """
+    from sec10k.graph.store import shared_graph_store
+    from sec10k.retrieval.graph_search import anchor_ids
+
+    out = []
+    for role, entities in (("entity", route.entities), ("exclude", route.exclude)):
+        for e in entities:
+            item = {"role": role, "text": e.text, "linked": e.linked, "node": e.name,
+                    "method": e.method, "score": e.score, "candidates": e.candidates, "nodes": []}
+            if e.linked:
+                ids = anchor_ids(shared_graph_store(), e.id, e.label)
+                item["nodes"] = _q("""MATCH (n:__Node__) WHERE n.id IN $ids
+                    OPTIONAL MATCH (n)-[r:SUBSIDIARY_OF|PRODUCT_OF]->(:__Node__ {id: $id})
+                    RETURN n.name AS name, [l IN labels(n) WHERE NOT l STARTS WITH '__'][0] AS label,
+                           type(r) AS added_as
+                    ORDER BY added_as IS NOT NULL, name""", ids=ids, id=e.id)
+            out.append(item)
+    return out
+
+
+def topic_nodes(params: dict) -> list[dict]:
+    """How many Risk/Theme nodes the topic matched, per label, with a few example names.
+
+    A topic ("AI") becomes a list of node ids (`$topic_ids`): names close in meaning, widened
+    to their clusters, plus keyword matches. The guide shows a sample so a reader can judge
+    whether the topic was matched too widely or too narrowly.
+    """
+    if not params.get("topic_ids"):
+        return []
+    return _q("""MATCH (n:__Node__) WHERE n.id IN $ids
+        RETURN [l IN labels(n) WHERE NOT l STARTS WITH '__'][0] AS label, count(*) AS n,
+               collect(n.name)[..12] AS sample ORDER BY label""", ids=params["topic_ids"])
+
+
+def coverage(route, graph, cypher, params: dict, anchors: list[dict], filter_reason: str) -> list[dict]:
+    """Which retrieval branches one question actually used, read from what it recorded.
+
+    The guide prints this under each scenario, so a tab can only claim a branch that ran.
+    The branches are the choices `answer.answer` and `graph_search.search` make: which
+    template, whether names were widened or excluded, whether a topic or a place was
+    matched, whether the text-to-Cypher fallback ran, and how passage search was filtered.
+    """
+    from sec10k.retrieval.graph_search import TEMPLATES
+
+    added = [f"{n['name']} ({n['added_as']})" for a in anchors if a["role"] == "entity"
+             for n in a["nodes"] if n["added_as"]]
+    excluded = [a["node"] for a in anchors if a["role"] == "exclude" and a["linked"]]
+    topic_notes = [n for n in graph.notes if n.startswith("topic ")]
+    return [
+        {"branch": "template", "ran": route.qtype in TEMPLATES, "detail": route.qtype},
+        {"branch": "subsidiary/product expansion", "ran": bool(added),
+         "detail": f"{len(added)} nodes added: {', '.join(added)}" if added else ""},
+        {"branch": "excluded names", "ran": bool(excluded), "detail": ", ".join(excluded)},
+        {"branch": "topic matching (meaning + clusters + keyword)", "ran": bool(params.get("topic_ids")),
+         "detail": "; ".join(n for n in topic_notes if "is a place" not in n)},
+        {"branch": "place matching (risks concerning a place, same filing)", "ran": bool(params.get("place_ids")),
+         "detail": "; ".join(n for n in topic_notes if "is a place" in n)},
+        {"branch": "text-to-Cypher fallback", "ran": cypher is not None,
+         "detail": (cypher.error or f"{len(cypher.rows)} rows") if cypher else ""},
+        {"branch": "passage filter", "ran": True, "detail": filter_reason},
+    ]
+
+
+def our_chunk_facts() -> set[tuple[str, str]]:
+    """(relation, object name) of every fact our chunk states for the example company.
+
+    Used to mark the graph rows that our chunk is evidence for. A row's quote may still come
+    from another chunk of the same filing (the template keeps only the first quote per fact).
+    """
+    rows = _q("""MATCH (c:Company {ticker: $t})-[r]->(o) WHERE $id IN r.chunk_ids
+                 RETURN type(r) AS rel, o.name AS name""", t=TICKER, id=CHUNK_ID)
+    return {(r["rel"], r["name"]) for r in rows}
+
+
+def by_year(rows: list[dict]) -> dict[int, list[str]]:
+    """Per fiscal year, the names in rows that have `name` and `years` (the `facts_of` shape).
+
+    The guide draws this as a year-by-year table (e.g. which competitors were new in 2024
+    compared to 2020). Rows of other templates have no per-name year list and give {}.
+    """
+    out: dict[int, list[str]] = {}
+    for row in rows:
+        if "name" in row and "years" in row:
+            for y in row["years"]:
+                out.setdefault(y, []).append(row["name"])
+    return {y: sorted(set(v)) for y, v in sorted(out.items())}
+
+
+def retrieval(scenario: dict) -> dict:
+    """Run the hybrid answerer on one scenario's question and record its route, graph rows and answer.
+
+    Records the route (the LLM's reading plus linked names), which nodes each name and the
+    topic were pinned to (`anchors_used`, `topic_nodes`), the template query with its
+    parameters, the rows, the text-to-Cypher fallback if it ran, the passages, the answer and
+    the branches used (`coverage`). For the scenario with `ranking_view`, it also re-runs the
+    same filtered vector search with a deeper candidate list, so the guide can show where our
+    chunk sits among its neighbours and which near-copies were folded into one passage, plus
+    our chunk's rank with no filters (plain RAG).
     """
     from sec10k.embeddings import get_embed_model
-    from sec10k.retrieval import answer as ans
-    from sec10k.retrieval import vector_search as vs
     from sec10k.graph.store import shared_graph_store
+    from sec10k.retrieval import answer as ans
+    from sec10k.retrieval import graph_search as gs
+    from sec10k.retrieval import vector_search as vs
 
-    a = ans.answer(QUESTION)
-    plan, g = a.plan, a.graph
-    tickers, cap, why = ans._vector_filters(plan, g)
-    text = plan.topic if plan.topic else QUESTION
-    qvec = get_embed_model().get_query_embedding(text)
-    flt = vs.Filters(tickers, plan.year_from, plan.year_to, plan.sections or None)
-    raw = vs._candidates(shared_graph_store(), qvec, RANK_DEPTH, flt)
-    plain = vs._candidates(shared_graph_store(), qvec, 200, vs.Filters())
-    plain_rank = next((i for i, r in enumerate(plain, 1) if r["id"] == CHUNK_ID), None)
-    fates = candidate_fates(raw, cap, len(a.passages))
+    question = scenario["question"]
+    a = ans.answer(question)
+    route, g, reading = a.plan, a.graph, a.plan.reading
+    # The same parameters `graph_search.search` built (rebuilt here: the result does not keep
+    # them). Free: only the embedding model and Neo4j run.
+    params = gs._params(route, shared_graph_store(), []) if route.qtype in gs.TEMPLATES else {}
+    tickers, cap, why = ans._passage_filter(route, g)
+    text = route.search_text
+    flt = vs.Filters(tickers, reading.year_from, reading.year_to, list(reading.sections) or None)
+    anchors = anchors_used(route)
 
-    def ours_in(group) -> bool:
-        """True if one of a graph group's evidence quotes comes from our chunk."""
-        return any(e.chunk_id == CHUNK_ID for e in group.evidence)
-
-    groups = [{"label": grp.label(), "nodes": {k: _jsonable(v) for k, v in grp.nodes.items()},
-               "relations": sorted(grp.relations), "years": sorted(grp.years),
-               "stated_by": sorted(grp.stated_by), "evidence": _jsonable(grp.evidence),
-               "uses_our_chunk": ours_in(grp)} for grp in g.groups]
+    ours = our_chunk_facts()
+    rows = [{**row, "our_chunk_states_it": row.get("filer") == TICKER
+             and (row.get("rel"), row.get("name")) in ours} for row in g.rows]
+    vector = {"search_text": text, "filters": _jsonable(flt), "per_company_cap": cap, "filter_reason": why,
+              "passages": [{**_jsonable(h), "text": h.text[:400]} for h in a.passages]}
+    if scenario.get("ranking_view"):
+        qvec = get_embed_model().get_query_embedding(text)
+        raw = vs._candidates(shared_graph_store(), qvec, RANK_DEPTH, flt)
+        plain = vs._candidates(shared_graph_store(), qvec, 200, vs.Filters())
+        fates = candidate_fates(raw, cap, len(a.passages))
+        vector["raw_candidates"] = [{k: v for k, v in r.items() if k != "text"} | {"text": r["text"][:300]}
+                                    | f for r, f in zip(raw, fates)]
+        vector["plain_rag_rank_of_our_chunk"] = next((i for i, r in enumerate(plain, 1)
+                                                      if r["id"] == CHUNK_ID), None)
     return {
-        "question": QUESTION,
-        "plan": _jsonable(plan),
-        "graph": {"mode": g.mode, "cypher": g.cypher, "params": _jsonable(g.params), "n_rows": g.n_rows,
-                  "groups": groups, "by_year": _jsonable(g.by_year), "changes": g.changes,
-                  "warnings": g.warnings},
-        "vector": {"search_text": text, "filters": _jsonable(flt), "per_company_cap": cap, "filter_reason": why,
-                   "raw_candidates": [{k: v for k, v in r.items() if k != "text"} | {"text": r["text"][:300]}
-                                      | f for r, f in zip(raw, fates)],
-                   "passages": [{**_jsonable(h), "text": h.text[:400]} for h in a.passages],
-                   "plain_rag_rank_of_our_chunk": plain_rank},
-        "sources": _jsonable(a.sources), "route": a.route, "answer": a.text,
+        **{k: scenario[k] for k in ("id", "title", "question", "shows")},
+        "route": {"template": route.qtype, "reading": reading.model_dump(),
+                  "entities": _jsonable(route.entities), "exclude": _jsonable(route.exclude),
+                  "warnings": route.warnings, "search_text": text},
+        "anchors": anchors,
+        "topic_nodes": topic_nodes(params),
+        "coverage": coverage(route, g, a.cypher, params, anchors, why),
+        "graph": {"template": g.template, "cypher": gs.TEMPLATES.get(route.qtype, ""),
+                  "params": _jsonable({k: v for k, v in params.items() if k != "topic_ids"}),
+                  "n_topic_ids": len(params.get("topic_ids") or []),
+                  "summary": g.summary, "companies": g.companies, "notes": g.notes,
+                  "rows": _jsonable(rows), "by_year": by_year(g.rows)},
+        "cypher": _jsonable(a.cypher),
+        "vector": vector,
+        "sources": _jsonable(a.sources), "steps": a.route, "answer": a.text,
         "tokens": _jsonable(a.tokens), "seconds": round(a.seconds, 1),
         "checks": _jsonable(a.checks),
     }
@@ -463,9 +598,10 @@ OPTIONAL MATCH (x)-[r2:COMPETES_WITH {fiscal_year: $fy}]->(y:Company)
 RETURN p, r, x, r2, y""",
     },
     "retrieval": {
-        "title": "The retrieval pattern (a0)-[:COMPETES_WITH]-(?x), all years, both directions",
-        "cypher": """MATCH (a0:Company {ticker: $ticker})-[r0:COMPETES_WITH]-(v_x:Company)
-RETURN a0, r0, v_x""",
+        "title": "The facts_of pattern: (PANW)-[:COMPETES_WITH]->(x), FY2020–FY2024, verified facts",
+        "cypher": """MATCH (c:Company {ticker: $ticker})-[r:COMPETES_WITH]->(o)
+WHERE r.verified AND r.fiscal_year >= 2020 AND r.fiscal_year <= $fy
+RETURN c, r, o""",
     },
 }
 
@@ -524,8 +660,10 @@ def main() -> None:
     trace["graph"] = stored_facts_and_resolution(trace["tiers"]["llm"]["validated_facts"])
     print("graph views ...")
     trace["graph_views"] = graphs(chunk.seq)
-    print("retrieval (Groq, cached after the first run) ...")
-    trace["retrieval"] = retrieval()
+    trace["scenarios"] = []
+    for sc in SCENARIOS:
+        print(f"retrieval: {sc['id']} (Groq, cached after the first run) ...")
+        trace["scenarios"].append(retrieval(sc))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("window.TRACE = " + json.dumps(_jsonable(trace), indent=1, ensure_ascii=False) + ";\n")
     print(f"wrote {OUT.relative_to(ROOT.parent)} ({OUT.stat().st_size / 1024:.0f} KB)")

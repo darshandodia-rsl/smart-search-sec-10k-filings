@@ -1960,3 +1960,236 @@ their re-runs. Full outputs were kept outside the repo; below are the verdicts.
 from the plan fixes (v9, temperature 0, re-ask) and the timing fix. 3 dropped from ✅ to ⚠️ (Q22,
 Q23, Q24), all text-only or negative questions where retrieval found less. No ❌ comes from the plan
 any more; both remaining ❌ come from text-to-Cypher.
+
+## Run S1: stock LlamaIndex PropertyGraphIndex baseline, Q1–Q10 (2026-12-10)
+
+**Setup:** same Neo4j graph (130 companies) opened with `PropertyGraphIndex.from_existing(...)` and
+asked through `index.as_query_engine()` with every retrieval default: `LLMSynonymRetriever` +
+`VectorContextRetriever` (path depth 1, 30 triplets per lookup), `include_text=True`. Ours only:
+`ProviderLLM` on Groq `openai/gpt-oss-120b` (answer limit 3000, as the hybrid answerer) and the bge
+embedding model the entity index was built with. Script: `sec10k.analysis.stock_baseline`; outputs
+in `data/benchmark_stock_pg/`. 2 LLM calls per question (Q4: 3), **7,968 tokens for all 10**
+(~800 per question, vs ~5–10K for the hybrid answerer). Graded against "Expected answers on the
+130-company graph"; Q1–Q3 against the Run 4 grading.
+
+**Score: 0 ✅, 2 ⚠️, 8 ❌** (Run 4 on Q1–Q10: 8 ✅, 2 ⚠️, 0 ❌).
+
+| # | Run 4 | S1 | Check |
+|---|---|---|---|
+| Q1 | ✅ | ❌ | "No data about Microsoft's competitors": the question's embedding matched generic "competition" risk nodes of other companies; the synonym lookup did not reach the node `MICROSOFT CORP` |
+| Q2 | ⚠️ | ⚠️ | AUR, FTNT, AGYS from limited-supplier risks; only AUR's cluster mentions chips, yet all three are called "semiconductor" suppliers |
+| Q3 | ✅ | ⚠️ | 3–4 companies, risk names only (no quotes, no years) |
+| Q4 | ⚠️ | ❌ | "No companies": the CrowdStrike node was found, but its 30 neighbours were products, places and themes; no COMPETES_WITH edge made the cut (expected 10) |
+| Q5 | ✅ | ❌ | GEN and RNG (both in the 33), but the reasons ("Norton vs Defender", Teams integration) are model knowledge: the context held no Microsoft edge at all |
+| Q6 | ✅ | ❌ | NET, SNOW, GTLB China risks; no COMPETES_WITH edge in the context, so SNOW and GTLB are not PANW competitors; NET right by chance (expected FTNT, MSFT, NET, DT) |
+| Q7 | ✅ | ❌ | "Summary of company risk factors", the risk of the 10 sampled triplets; no counting possible (expected IP protection, 86 companies) |
+| Q8 | ✅ | ❌ | 9 companies from INTEGRATES_WITH edges, presented as hosting (expected 55 via supplier facts) |
+| Q9 | ✅ | ❌ | "No details": the 30 PANW neighbours were all INTEGRATES_WITH; no years shown |
+| Q10 | ✅ | ❌ | 5 companies, "by the early 2020s" guessed: triplets carry no years, counts impossible (expected 1 in FY2018 … 104 in FY2024) |
+
+**Why it fails (from the library source):**
+- **No question reading:** the whole question is embedded and matched to entity nodes, so
+  "Microsoft's competitors" lands on nodes *about competition*, not on Microsoft. The synonym
+  retriever looks up exact node names; it misses `MICROSOFT CORP`.
+- **Neighbourhood, not pattern:** `get_rel_map` returns any relation around the matched nodes, capped
+  at 30 and cut before any relevance choice; the relation the question asks about is often not in
+  the sample (Q4, Q9). Multi-hop chains are never joined (Q5, Q6).
+- **No years, no counts:** triplets are shown as `name -> REL -> name` (edge properties left out by
+  default), and a sample of 30 cannot be counted (Q7, Q10).
+- **No filing text:** `include_text` follows a `triplet_source_id` node property, which only graphs
+  built by LlamaIndex's own extractors have; ours keeps `chunk_ids` on edges. So the answer LLM saw
+  bare triplets and filled gaps from its own knowledge (Q5).
+
+**Fairness note:** this is stock *retrieval* over our graph, untuned. A tuned library setup (larger
+limit, edge properties shown, `CypherTemplateRetriever` per question shape, source text wired to
+`chunk_ids`) would score higher; how much it closes the gap is not measured here.
+
+## Run S2: Cypher templates + text-to-Cypher fallback, Q1–Q10 (2026-12-10)
+
+**Setup:** same graph. Script `sec10k.analysis.template_baseline` (257 lines, plus the existing guarded
+`text_to_cypher.run`): one routing call (LlamaIndex `structured_predict` into a Pydantic `Route`) picks
+one of 8 generic templates (company facts, named by, named by both, topic companies, topic trend,
+neighbour topic risks, top shared risks, top named) and fills its values; "none" or an empty result
+goes to text-to-Cypher; one answer call over the numbered rows. Names matched by "name contains" or
+ticker (no linker, no product/subsidiary expansion, no clusters), verified facts only, **no filing
+passages**. Groq `openai/gpt-oss-120b`, answer limit 3000. **36,817 tokens** for all 10 (~3.7K per
+question). Outputs in `data/benchmark_templates/`.
+
+**Caveat:** the templates were written after reading Q1–Q10, and one dry test (Q10's FY2018 count)
+led to adding `topic_kind` (risk / theme) before the run. Q1–Q10 are therefore *seen* questions for
+this design; Q11–Q35 would be the fair test.
+
+**Score: 5 ✅, 4 ⚠️, 1 ❌** (Run 4: 8 ✅, 2 ⚠️; Run S1 stock: 0 ✅, 2 ⚠️, 8 ❌).
+
+| # | Run 4 | S2 | Check |
+|---|---|---|---|
+| Q1 | ✅ | ⚠️ | All 42 competitors listed with years, but the total is given as "43" |
+| Q2 | ⚠️ | ❌ | No template fits; text-to-Cypher wrote `size((c)-[:HAS_SUPPLIER]->())`, rejected by Neo4j 5 (syntax error) → "no rows". (An earlier, crashed attempt got 40 rows: the fallback is unstable) |
+| Q3 | ✅ | ✅ | 60 companies' cybersecurity risks grouped into 8 ways of describing them, with years and row citations |
+| Q4 | ⚠️ | ✅ | Exactly the 10, with years, total 10 |
+| Q5 | ✅ | ⚠️ | All 33 expected + DDOG, DT, SNOW (matched through the product node "Microsoft Azure"); total given as 35 of 36 rows |
+| Q6 | ✅ | ⚠️ | Rows held FTNT 4, MSFT 1, NET 34, DT 1 (≈ expected) **plus 4 false joins** (GEN, GOOGL, NTCT, S): a shared Risk node's CONCERNS China came from another company's filing. The answer kept only FTNT (2 of 4) and NET, dropping MSFT and DT |
+| Q7 | ✅ | ✅ | IP protection 86, international operations 85, currency 85 |
+| Q8 | ✅ | ✅ | Exactly 55, total 55 |
+| Q9 | ✅ | ✅ | 2015 and 2024 lists exact; Zscaler + CrowdStrike 2020, Microsoft 2023, Alphabet + Wiz 2024 |
+| Q10 | ✅ | ⚠️ | FY2018–22 exact (1, 4, 7, 11, 11); FY2023 62 and FY2024 91 vs 79 and 104: the keyword "AI" misses risks worded "artificial intelligence" |
+
+**What the comparison shows:**
+- On the question shapes it has templates for, a ~250-line template layer gets most of the way:
+  Q4, Q8, Q9 exact, Q4 better than Run 4. Cost ~3.7K tokens per question, well under the hybrid
+  answerer.
+- The losses are exactly where the custom code does extra work: **same-filing joins** through shared
+  Risk nodes (Q6, `graph_search._same_filing_conditions`), **topic matching by meaning and clusters**
+  (Q10, `graph_search.topic_ids`), **no template → fallback** (Q2, text-to-Cypher fails), and no filing
+  passages for wording questions.
+- Name matching by "contains" happened to work for Q1–Q10 but widened Q5 through product nodes; the
+  linker decides this explicitly.
+
+## Run S2b: templates + text-to-Cypher on unseen questions Q11–Q35 (2026-12-10)
+
+**Setup:** Run S2's code unchanged (no template edits after S2), so Q11–Q35 are questions the templates
+were not written for. **94,491 tokens** (~3.8K per question). Q11–Q25 compared with Run 4; Q26–Q35 have
+no custom-answerer run yet (graded against "Expected answers Q26–Q35").
+
+**Score Q11–Q35: 4 ✅, 10 ⚠️, 11 ❌.** On Q11–Q25: S2b 2 ✅, 7 ⚠️, 6 ❌ vs Run 4 4 ✅, 9 ⚠️, 2 ❌.
+
+| # | Run 4 | S2b | Check |
+|---|---|---|---|
+| Q11 | ✅ | ✅ | Segments exact |
+| Q12 | ✅ | ⚠️ | Partners 15 exact; the 6 competitors right but counted as 7 (LDOS twice, via "Accenture Federal Systems") |
+| Q13 | ✅ | ✅ | Exactly the 13 |
+| Q14 | ⚠️ | ⚠️ | Only the top 2 (Microsoft 39, Alphabet 33); Amazon and AWS not merged |
+| Q15 | ⚠️ | ⚠️ | 6 of the 7 graph nodes as 6 acquisitions (filing: 5); drops Courthouse Technologies with an invented "2019" reason |
+| Q16 | ⚠️ | ❌ | Router left `second_relations` empty → 0 rows; text-to-Cypher required a ticker on the target → 0 rows |
+| Q17 | ⚠️ | ❌ | Router set `year_from=2024` for "after the October 2023 war": one FY2024 row (10 of 20 companies), no change shown |
+| Q18 | ✅ | ⚠️ | `topic_companies` has no company filter, so the router dropped EPAM; the answer used EPAM's one row: Ukraine years right, Belarus risk missing |
+| Q19 | ⚠️ | ❌ | Full-text "generative AI" matches any "AI" theme → starts in FY2018 (expected none before FY2023, 42 companies); answer invents names ("Fiat V", "Nucor", "MobileIron") |
+| Q20 | ❌ | ❌ | No template; text-to-Cypher matched distributor names exactly as HAS_SUPPLIER → 1 unrelated row |
+| Q21 | ❌ | ❌ | Exclusion ignored (`named_by` CrowdStrike); answer claims the 9 do not name PANW (expected ESTC, OTEX only) |
+| Q22 | ⚠️ | ⚠️ | "No information" on GTA VI revenue; does not say it was unreleased |
+| Q23 | ⚠️ | ⚠️ | "No information"; does not reject the premise, no partnership context |
+| Q24 | ⚠️ | ❌ | Risk *titles* only (no filing text): says Veeva discloses **no** interest-rate risk, which is false |
+| Q25 | ⚠️ | ⚠️ | Text-to-Cypher searched MD&A chunk text with CONTAINS: +20%, driven by Azure; no $17.5B, no Azure +30% |
+| Q26 | — | ✅ | All 23 FY2024 competitors, total 23 |
+| Q27 | — | ❌ | Topic template, Blackbaud dropped → 122 rows of other companies → "no information about Blackbaud" |
+| Q28 | — | ❌ | Lists HAS_CUSTOMER names, says it cannot tell the largest or the dependence (needs ZF / Valeo / Aptiv % from text) |
+| Q29 | — | ✅ | AUR |
+| Q30 | — | ⚠️ | "Microsoft" contains-match hit the company and its product nodes (73 rows): 30 companies with products named; mixes direct and product integrations, not the 21 |
+| Q31 | — | ⚠️ | Rows hold the 40 (+ AUR via "Zoox/Amazon"), but the total is given as 45 (rows, not companies) |
+| Q32 | — | ⚠️ | Graph answer right (EMC drops after FY2015, core four stay); no Citrix or new categories (text) |
+| Q33 | — | ❌ | "Bill.com" does not match the node "BILL Holdings"; text-to-Cypher used the same exact name → nothing |
+| Q34 | — | ❌ | Fallback returned risk names; answer cannot say what kind of attack (ransomware). No payment claimed |
+| Q35 | — | ❌ | ACQUIRED ProQuest found; no amount or date (text needed) → "cannot be answered" |
+
+**Failure causes on unseen questions:**
+- **The router loses parts of the question** when no template has a slot for them: a company inside
+  a topic question (Q18, Q27), "after October 2023" squeezed into a year range (Q17), an exclusion
+  (Q21), a second relation (Q16). The custom planner keeps these as steps, conditions or warnings.
+- **No filing text** (Q24, Q28, Q34, Q35, and partly Q25, Q32): templates return facts only.
+- **Name matching without a linker:** "Bill.com" vs "BILL Holdings" (Q33); "Microsoft" matching every
+  product node (Q30).
+- **Full-text topic matching** treats "generative AI" as "generative OR AI" (Q19).
+- **Text-to-Cypher fallback:** 8 uses over Q2–Q35; useful once (Q25), empty or wrong otherwise.
+- **The answer model miscounts its own rows** (Q12, Q31, and Q1 / Q5 in S2).
+
+**Overall (Q1–Q35, all 35):** S2 + S2b = 9 ✅, 14 ⚠️, 12 ❌. On Q1–Q25, where Run 4 exists:
+templates 7 ✅, 11 ⚠️, 7 ❌ vs Run 4 12 ✅, 11 ⚠️, 2 ❌.
+
+## Run 5 (partial): hybrid answerer on Q26–Q35 (2026-12-10)
+
+**Setup:** current code, `sec10k.retrieval.answer --backend groq` (default `--query-text topic`), one
+question at a time; outputs in `data/benchmark_run5/`. Q26, Q27, Q31 were answered from the LLM cache
+(identical prompts asked earlier). ~30K new tokens. Graded against "Expected answers Q26–Q35"; S2b =
+the template run on the same questions.
+
+**Score: 4 ✅, 4 ⚠️, 2 ❌** (templates S2b on Q26–Q35: 2 ✅, 3 ⚠️, 5 ❌).
+
+| # | S2b | Run 5 | Check |
+|---|---|---|---|
+| Q26 | ✅ | ✅ | All 23, total 23 |
+| Q27 | ❌ | ⚠️ | Risk titles year by year exactly as the graph holds them, passages on the incident, "2020 ransomware breach"; no details (discovered and stopped, data copy, 13,000 customers, SEC settlement) |
+| Q28 | ❌ | ⚠️ | Dependence right from text ("limited number of Tier 1 customers and OEMs for a substantial portion of revenue"), but claims the filings do not name the largest customers (they name ZF, Valeo, Aptiv with %) |
+| Q29 | ✅ | ✅ | AUR FY2021–24; the 21 reverse facts labelled as such |
+| Q30 | ⚠️ | ⚠️ | Plan dropped the step (products in the object slot did not fit the schema check); text-to-Cypher gave 17 companies, ~13 of the 21, plus S and RBRK |
+| Q31 | ⚠️ | ✅ | 25 shown, says 40 in total (Amazon and AWS rolled up) |
+| Q32 | ⚠️ | ⚠️ | Same as S2b: graph answer right, no Citrix or new categories |
+| Q33 | ❌ | ✅ | From passages: legacy manual processes as primary competition, enterprise to point-solution firms, competitive factors; Intuit not named |
+| Q34 | ❌ | ❌ | Ransomware right (passage), but **claims Blackbaud did not pay**, from text-to-Cypher rows that only tested whether a risk quote contains "pay"; the filings do not say |
+| Q35 | ❌ | ❌ | Passages missed the ProQuest deal → "cannot answer" |
+
+**Takeaways:**
+- The gap to templates here comes mostly from **filing passages** (Q27, Q28, Q33, Q34's attack type)
+  and the **Amazon/AWS roll-up** (Q31). On pure graph lookups (Q26, Q29, Q32) both are equal.
+- Two weaknesses of the custom code show up: the schema check drops a step the templates' loose
+  name matching handles (Q30), and its text-to-Cypher fallback can produce a confident false answer
+  (Q34), the same fallback risk seen in S2.
+
+**Q1–Q35 overall** (Run 4 for Q1–Q25 on the 96-company graph, Run 5 for Q26–Q35): custom
+**16 ✅, 15 ⚠️, 4 ❌**; templates (S2 + S2b) **9 ✅, 14 ⚠️, 12 ❌**; stock library (S1, Q1–Q10 only)
+0 ✅, 2 ⚠️, 8 ❌.
+
+## Run 6 (partial): rewritten retrieval (router + templates), Q1–Q20 (2026-12-10)
+
+**Setup:** the template-based rewrite (`query.py` router + linker, `graph_search.py` 9 templates,
+`answer.py`; retrieval 1,108 code lines vs 1,906). `sec10k.retrieval.answer --backend groq`, one
+question at a time; outputs in `data/benchmark_run6/`. Q4, Q6, Q8 from the cache (asked in testing).
+~80K new tokens (routing ~1.6K per question vs ~2.6K for the old planner). Graded like Run 4.
+
+**Score Q1–Q20: 9 ✅, 9 ⚠️, 2 ❌** (Run 4 on Q1–Q20: 12 ✅, 7 ⚠️, 1 ❌; templates S2/S2b: 7 ✅, 8 ⚠️, 5 ❌).
+
+| # | Run 4 | S2/S2b | Run 6 | Check |
+|---|---|---|---|---|
+| Q1 | ✅ | ⚠️ | ✅ | All 42 listed |
+| Q2 | ⚠️ | ❌ | ⚠️ | NTNX, FTNT (Intel / AMD / Broadcom chips), MBLY (STMicro) from passages; graph rows say "components" (claim check: word_not_in_sources) |
+| Q3 | ✅ | ✅ | ✅ | 111 companies; themes with GDDY, CRM, FIVN, GWRE quotes |
+| Q4 | ⚠️ | ✅ | ✅ | Exactly the 10 with years |
+| Q5 | ✅ | ⚠️ | ⚠️ | Only 29 of 38 rows fit the context (said so); rows include 5 extras via product expansion (MTCH via "Bing") |
+| Q6 | ✅ | ⚠️ | ⚠️ | Rows exact (FTNT 4, MSFT 1, NET 34, DT 1, no false joins); the answer kept only FTNT (2 of 4) and NET |
+| Q7 | ✅ | ✅ | ⚠️ | Rows = top 15 exact; the answer gives only the first (IP protection, 86) |
+| Q8 | ✅ | ✅ | ✅ | 39 shown, says 55 in total |
+| Q9 | ✅ | ✅ | ✅ | Every year right |
+| Q10 | ✅ | ⚠️ | ⚠️ | Rows exact (1, 4, 7, 11, 11, 79, 104); the answer says AI risk starts in **FY2023** (passages) although row G1 shows MSFT FY2018; 104 by FY2024 right |
+| Q11 | ✅ | ✅ | ✅ | Segments exact |
+| Q12 | ✅ | ⚠️ | ❌ | Router returned **two** readings (partner, competitor) as a list → rejected → passages only: 3 partners, "no competitor" |
+| Q13 | ✅ | ✅ | ✅ | Exactly the 13 |
+| Q14 | ⚠️ | ⚠️ | ⚠️ | Family roll-up works (Amazon 35 with AWS); only top 3 given, Alphabet before Amazon (38 vs 35) |
+| Q15 | ⚠️ | ⚠️ | ⚠️ | The 7 graph nodes as 7 acquisitions (filing: 5), as in Run 4 |
+| Q16 | ⚠️ | ❌ | ⚠️ | The 16 graph pairs (15 listed, ADBE–Figma left out); company names invented from tickers ("CLV Technologies", "Rogers Communications" for RNG) |
+| Q17 | ⚠️ | ❌ | ❌ | Rows exact per year (2 … 5, 24, 20); the answer says the set "did not change" after the war |
+| Q18 | ✅ | ⚠️ | ✅ | Ukraine / Belarus / Russia risks year by year, with passages |
+| Q19 | ⚠️ | ❌ | ✅ | 41 companies with first year, none before FY2023 (expected 42) |
+| Q20 | ❌ | ❌ | ⚠️ | Rows: FTNT, NTNX, ADSK, TENB; the answer gives only ADSK (TD Synnex 39%) and TENB (Ingram 43%) |
+
+**Where it loses to Run 4:**
+- **The rows are right, the answer misreads them** (Q6, Q7, Q10, Q17, Q20): the old answerer turned
+  year data into a written year-by-year summary ([Y#]) and listed facts as sentences; raw JSON rows
+  are easier to misread or cut short.
+- **Two-part questions** (Q12): the router can return one reading only.
+- **Context budget** (Q5): verbose rows; 29 of 38 fit.
+- **Names from tickers** (Q16): rows of `then_later` carry tickers only.
+
+### Run 6, Q21–Q35 (2026-12-11)
+
+Same code as Q1–Q20; outputs in `data/benchmark_run6/`. Graded against "Expected answers Q26–Q35" and the 96-company table for Q21–Q25.
+
+**Score Q21–Q35: 9 ✅, 5 ⚠️, 1 ❌.** Q1–Q35 overall: 18 ✅, 14 ⚠️, 3 ❌ (Run 5 + Run 4 mix: 16 ✅, 15 ⚠️, 4 ❌; templates S2/S2b: 9 ✅, 14 ⚠️, 12 ❌).
+
+| # | Run 6 | Check |
+|---|---|---|
+| Q21 | ✅ | ESTC (FY2020–24) and OTEX (FY2022), exclusion applied |
+| Q22 | ✅ | No GTA VI revenue; planned for Fall 2025 |
+| Q23 | ✅ | Filings state a partnership, no acquisition price or date |
+| Q24 | ✅ | FX mix, 83% / 81% USD, $58M per 100 bp, year ended Jan 31, 2025 |
+| Q25 | ⚠️ | Azure consumption-based growth only; no +$17.5B (20%) or segment split |
+| Q26 | ✅ | All 23 competitors |
+| Q27 | ⚠️ | Risk-title changes right, but no ransomware, SEC / state AG settlements or FTC order; says FY2020 was only a "potential" warning |
+| Q28 | ❌ | Graph template failed (CypherSyntaxError, `r` not defined), 0 rows; answer names no customers and no ZF / Valeo / Aptiv percentages |
+| Q29 | ✅ | AUR |
+| Q30 | ⚠️ | 74 rows but only the first 38 shown; mixes direct "Microsoft" integrations with product ones; lists 19 rows (C3.ai twice) vs 21 expected |
+| Q31 | ✅ | 39 of 40 companies (TTD missing: 43 of 44 rows fit) |
+| Q32 | ⚠️ | Core four, EMC / Citrix dropping out right; but says Open Text was *added*, though the graph has it every year |
+| Q33 | ⚠️ | Intuit, Brex, Ramp right; misses "primary competition is legacy manual processes" |
+| Q34 | ✅ | Ransomware; filings do not say whether it was paid |
+| Q35 | ✅ | Closed Dec 1, 2021; $4,994.334M / $5,002.3M, about $5B |
+
+**Causes:** context budget cuts long row lists (Q30, Q31); text-to-Cypher fallback emitted bad Cypher (Q28); the answer misses details held in passages (Q25, Q27, Q33); the answer contradicts its own rows (Q32). Q30, Q31 match proposed fix 3; Q28 is a new failure.
