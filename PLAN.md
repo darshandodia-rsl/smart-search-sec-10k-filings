@@ -229,6 +229,15 @@ does not pick tools or loop. Keep Phase 6 to GraphRAG.
   search → typed sources [G#]/[Y#]/[C#]/[P#] → one cited answer; facts per direction, full per-year lists,
   totals and 'not shown' counts written into the sources by code
 - ✅ 6.7 Benchmark run 2 vs the Phase 2 baseline (2026-12-04: 6 of 10 right or nearly right, 2 partly, 2 failed; see `benchmark.md` Run 2), then fixes and re-tests (6.7a–t, Runs 2b / 2c). **Carried forward:** recount expected answers Q1–Q25 on the 96-company graph, then Run 3 on all 25 questions
+- ✅ 6.8 Retrieval rewrite on templates (user, 2026-12-10; benchmark 2026-12-11): the 6.2 planner and 6.4
+  compiler replaced by a **router** (one cached Groq call, temperature 0, Pydantic-checked reading: template,
+  entities, exclude, relations, topic + alternatives, years, sections) + the kept linker, and **9 Cypher
+  templates** in `graph_search.py` (facts_of, named_by, named_by_both, then_later, topic_companies,
+  topic_trend, neighbor_topic, top_shared_risks, top_named). Text-to-Cypher runs when the router picks
+  "cypher" or a template returns no rows. Retrieval code 1,906 → 1,108 lines. Benchmark Run 6, Q1–Q35:
+  **18 ✅, 14 ⚠️, 3 ❌** (`benchmark.md`). Visual guide adapted 2026-12-15. **Open:** 7 proposed fixes
+  (answer misreading JSON rows, two-part questions, context budget, eager sections, product expansion,
+  weak text-to-Cypher rows, held-out questions), user to decide
 
 **You'll learn:** when graph retrieval beats vector search, and when it doesn't.
 

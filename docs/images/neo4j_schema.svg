@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1740" height="1250" viewBox="0 0 1740 1250" font-family="Menlo, Consolas, monospace" font-size="13">
+<defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<rect width="1740" height="1250" fill="#ffffff"/>
+<text x="40" y="45" font-size="22" font-weight="bold" fill="#222">SEC 10-K GraphRAG — Neo4j schema</text>
+<text x="40" y="70" font-size="13" fill="#666">130 companies · FY2015–2024 · extraction schema v3</text>
+<rect x="40" y="120" width="330" height="186" rx="10" fill="#fafafa" stroke="#DA7194" stroke-width="2.5"/>
+<path d="M40,130 a10,10 0 0 1 10,-10 h310 a10,10 0 0 1 10,10 v48 h-330 z" fill="#DA7194"/>
+<text x="54" y="145" font-size="17" font-weight="bold" fill="#fff">:Company</text>
+<text x="54" y="166" font-size="12" fill="#fff">3,556 nodes (130 filers + named companies)</text>
+<text x="54" y="202" fill="#222"><tspan font-weight="bold">name</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="358" y="202" fill="#999" font-size="11" text-anchor="end">canonical name</text>
+<text x="54" y="224" fill="#222"><tspan font-weight="bold">ticker</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="358" y="224" fill="#999" font-size="11" text-anchor="end">filers only</text>
+<text x="54" y="246" fill="#222"><tspan font-weight="bold">cik</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="358" y="246" fill="#999" font-size="11" text-anchor="end">filers only</text>
+<text x="54" y="268" fill="#222"><tspan font-weight="bold">sic, rank</tspan><tspan fill="#777"> : int</tspan></text>
+<text x="358" y="268" fill="#999" font-size="11" text-anchor="end">filers only</text>
+<text x="54" y="290" fill="#222"><tspan font-weight="bold">embedding</tspan><tspan fill="#777"> : list&lt;float&gt;</tspan></text>
+<text x="358" y="290" fill="#999" font-size="11" text-anchor="end">vector: entity</text>
+<rect x="490" y="120" width="330" height="186" rx="10" fill="#fafafa" stroke="#4C8EDA" stroke-width="2.5"/>
+<path d="M490,130 a10,10 0 0 1 10,-10 h310 a10,10 0 0 1 10,10 v48 h-330 z" fill="#4C8EDA"/>
+<text x="504" y="145" font-size="17" font-weight="bold" fill="#fff">:Filing</text>
+<text x="504" y="166" font-size="12" fill="#fff">950 nodes</text>
+<text x="504" y="202" fill="#222"><tspan font-weight="bold">id</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="808" y="202" fill="#999" font-size="11" text-anchor="end">accession number</text>
+<text x="504" y="224" fill="#222"><tspan font-weight="bold">ticker</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="504" y="246" fill="#222"><tspan font-weight="bold">fiscal_year</tspan><tspan fill="#777"> : int</tspan></text>
+<text x="504" y="268" fill="#222"><tspan font-weight="bold">period_of_report</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="504" y="290" fill="#222"><tspan font-weight="bold">filing_date</tspan><tspan fill="#777"> : string</tspan></text>
+<rect x="940" y="120" width="330" height="186" rx="10" fill="#fafafa" stroke="#4C8EDA" stroke-width="2.5"/>
+<path d="M940,130 a10,10 0 0 1 10,-10 h310 a10,10 0 0 1 10,10 v48 h-330 z" fill="#4C8EDA"/>
+<text x="954" y="145" font-size="17" font-weight="bold" fill="#fff">:Section</text>
+<text x="954" y="166" font-size="12" fill="#fff">up to 4 per filing</text>
+<text x="954" y="202" fill="#222"><tspan font-weight="bold">id</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="1258" y="202" fill="#999" font-size="11" text-anchor="end">accession:item_1A</text>
+<text x="954" y="224" fill="#222"><tspan font-weight="bold">section</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="1258" y="224" fill="#999" font-size="11" text-anchor="end">item_1/1A/7/7A</text>
+<text x="954" y="246" fill="#222"><tspan font-weight="bold">title</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="954" y="268" fill="#222"><tspan font-weight="bold">fiscal_year</tspan><tspan fill="#777"> : int</tspan></text>
+<text x="954" y="290" fill="#222"><tspan font-weight="bold">n_chunks</tspan><tspan fill="#777"> : int</tspan></text>
+<rect x="1390" y="120" width="330" height="274" rx="10" fill="#fafafa" stroke="#4C8EDA" stroke-width="2.5"/>
+<path d="M1390,130 a10,10 0 0 1 10,-10 h310 a10,10 0 0 1 10,10 v48 h-330 z" fill="#4C8EDA"/>
+<text x="1404" y="145" font-size="17" font-weight="bold" fill="#fff">:Chunk</text>
+<text x="1404" y="166" font-size="12" fill="#fff">170,187 nodes</text>
+<text x="1404" y="202" fill="#222"><tspan font-weight="bold">id</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="1708" y="202" fill="#999" font-size="11" text-anchor="end">accession:section:seq</text>
+<text x="1404" y="224" fill="#222"><tspan font-weight="bold">text</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="1404" y="246" fill="#222"><tspan font-weight="bold">ticker</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="1404" y="268" fill="#222"><tspan font-weight="bold">fiscal_year</tspan><tspan fill="#777"> : int</tspan></text>
+<text x="1404" y="290" fill="#222"><tspan font-weight="bold">section</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="1404" y="312" fill="#222"><tspan font-weight="bold">heading</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="1708" y="312" fill="#999" font-size="11" text-anchor="end">nearest heading</text>
+<text x="1404" y="334" fill="#222"><tspan font-weight="bold">n_tokens</tspan><tspan fill="#777"> : int</tspan></text>
+<text x="1708" y="334" fill="#999" font-size="11" text-anchor="end">≤ 400</text>
+<text x="1404" y="356" fill="#222"><tspan font-weight="bold">content_hash</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="1708" y="356" fill="#999" font-size="11" text-anchor="end">change detection</text>
+<text x="1404" y="378" fill="#222"><tspan font-weight="bold">embedding</tspan><tspan fill="#777"> : list&lt;float&gt;</tspan></text>
+<text x="1708" y="378" fill="#999" font-size="11" text-anchor="end">vector index</text>
+<line x1="370" y1="210" x2="490" y2="210" stroke="#555" stroke-width="2" marker-end="url(#a)"/><text x="430.0" y="184" font-weight="bold" fill="#222" text-anchor="middle">FILED</text><text x="430.0" y="200" font-size="11" fill="#777" text-anchor="middle">950</text>
+<line x1="820" y1="210" x2="940" y2="210" stroke="#555" stroke-width="2" marker-end="url(#a)"/><text x="880.0" y="196" font-weight="bold" fill="#222" text-anchor="middle">HAS_SECTION</text><text x="880.0" y="212" font-size="11" fill="#777" text-anchor="middle"></text>
+<line x1="1270" y1="210" x2="1390" y2="210" stroke="#555" stroke-width="2" marker-end="url(#a)"/><text x="1330.0" y="196" font-weight="bold" fill="#222" text-anchor="middle">HAS_CHUNK</text><text x="1330.0" y="212" font-size="11" fill="#777" text-anchor="middle"></text>
+<rect x="490" y="560" width="330" height="120" rx="10" fill="#fafafa" stroke="#F79767" stroke-width="2.5"/>
+<path d="M490,570 a10,10 0 0 1 10,-10 h310 a10,10 0 0 1 10,10 v48 h-330 z" fill="#F79767"/>
+<text x="504" y="585" font-size="17" font-weight="bold" fill="#fff">:Product</text>
+<text x="504" y="606" font-size="12" fill="#fff">3,638 nodes</text>
+<text x="504" y="642" fill="#222"><tspan font-weight="bold">name</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="504" y="664" fill="#222"><tspan font-weight="bold">embedding</tspan><tspan fill="#777"> : list&lt;float&gt;</tspan></text>
+<text x="808" y="664" fill="#999" font-size="11" text-anchor="end">vector: entity</text>
+<rect x="940" y="560" width="330" height="120" rx="10" fill="#fafafa" stroke="#F79767" stroke-width="2.5"/>
+<path d="M940,570 a10,10 0 0 1 10,-10 h310 a10,10 0 0 1 10,10 v48 h-330 z" fill="#F79767"/>
+<text x="954" y="585" font-size="17" font-weight="bold" fill="#fff">:Segment</text>
+<text x="954" y="606" font-size="12" fill="#fff">294 nodes</text>
+<text x="954" y="642" fill="#222"><tspan font-weight="bold">name</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="954" y="664" fill="#222"><tspan font-weight="bold">embedding</tspan><tspan fill="#777"> : list&lt;float&gt;</tspan></text>
+<text x="1258" y="664" fill="#999" font-size="11" text-anchor="end">vector: entity</text>
+<rect x="1390" y="560" width="330" height="120" rx="10" fill="#fafafa" stroke="#F79767" stroke-width="2.5"/>
+<path d="M1390,570 a10,10 0 0 1 10,-10 h310 a10,10 0 0 1 10,10 v48 h-330 z" fill="#F79767"/>
+<text x="1404" y="585" font-size="17" font-weight="bold" fill="#fff">:Geography</text>
+<text x="1404" y="606" font-size="12" fill="#fff">239 nodes</text>
+<text x="1404" y="642" fill="#222"><tspan font-weight="bold">name</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="1404" y="664" fill="#222"><tspan font-weight="bold">embedding</tspan><tspan fill="#777"> : list&lt;float&gt;</tspan></text>
+<text x="1708" y="664" fill="#999" font-size="11" text-anchor="end">vector: entity</text>
+<rect x="490" y="730" width="330" height="142" rx="10" fill="#fafafa" stroke="#F79767" stroke-width="2.5"/>
+<path d="M490,740 a10,10 0 0 1 10,-10 h310 a10,10 0 0 1 10,10 v48 h-330 z" fill="#F79767"/>
+<text x="504" y="755" font-size="17" font-weight="bold" fill="#fff">:Risk</text>
+<text x="504" y="776" font-size="12" fill="#fff">17,327 nodes</text>
+<text x="504" y="812" fill="#222"><tspan font-weight="bold">name</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="808" y="812" fill="#999" font-size="11" text-anchor="end">risk title, as written</text>
+<text x="504" y="834" fill="#222"><tspan font-weight="bold">category</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="808" y="834" fill="#999" font-size="11" text-anchor="end">1 of 19</text>
+<text x="504" y="856" fill="#222"><tspan font-weight="bold">embedding</tspan><tspan fill="#777"> : list&lt;float&gt;</tspan></text>
+<text x="808" y="856" fill="#999" font-size="11" text-anchor="end">vector: entity</text>
+<rect x="940" y="730" width="330" height="120" rx="10" fill="#fafafa" stroke="#F79767" stroke-width="2.5"/>
+<path d="M940,740 a10,10 0 0 1 10,-10 h310 a10,10 0 0 1 10,10 v48 h-330 z" fill="#F79767"/>
+<text x="954" y="755" font-size="17" font-weight="bold" fill="#fff">:Theme</text>
+<text x="954" y="776" font-size="12" fill="#fff">587 nodes</text>
+<text x="954" y="812" fill="#222"><tspan font-weight="bold">name</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="1258" y="812" fill="#999" font-size="11" text-anchor="end">full-text: topic_names</text>
+<text x="954" y="834" fill="#222"><tspan font-weight="bold">embedding</tspan><tspan fill="#777"> : list&lt;float&gt;</tspan></text>
+<text x="1258" y="834" fill="#999" font-size="11" text-anchor="end">vector: entity</text>
+<rect x="490" y="942" width="330" height="164" rx="10" fill="#fafafa" stroke="#57C7A3" stroke-width="2.5"/>
+<path d="M490,952 a10,10 0 0 1 10,-10 h310 a10,10 0 0 1 10,10 v48 h-330 z" fill="#57C7A3"/>
+<text x="504" y="967" font-size="17" font-weight="bold" fill="#fff">:RiskCluster</text>
+<text x="504" y="988" font-size="12" fill="#fff">5,805 nodes</text>
+<text x="504" y="1024" fill="#222"><tspan font-weight="bold">name</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="504" y="1046" fill="#222"><tspan font-weight="bold">category</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="504" y="1068" fill="#222"><tspan font-weight="bold">size</tspan><tspan fill="#777"> : int</tspan></text>
+<text x="808" y="1068" fill="#999" font-size="11" text-anchor="end">members</text>
+<text x="504" y="1090" fill="#222"><tspan font-weight="bold">n_filers</tspan><tspan fill="#777"> : int</tspan></text>
+<text x="808" y="1090" fill="#999" font-size="11" text-anchor="end">companies in it</text>
+<rect x="940" y="942" width="330" height="142" rx="10" fill="#fafafa" stroke="#57C7A3" stroke-width="2.5"/>
+<path d="M940,952 a10,10 0 0 1 10,-10 h310 a10,10 0 0 1 10,10 v48 h-330 z" fill="#57C7A3"/>
+<text x="954" y="967" font-size="17" font-weight="bold" fill="#fff">:ThemeCluster</text>
+<text x="954" y="988" font-size="12" fill="#fff">405 nodes</text>
+<text x="954" y="1024" fill="#222"><tspan font-weight="bold">name</tspan><tspan fill="#777"> : string</tspan></text>
+<text x="954" y="1046" fill="#222"><tspan font-weight="bold">size</tspan><tspan fill="#777"> : int</tspan></text>
+<text x="1258" y="1046" fill="#999" font-size="11" text-anchor="end">members</text>
+<text x="954" y="1068" fill="#222"><tspan font-weight="bold">n_filers</tspan><tspan fill="#777"> : int</tspan></text>
+<text x="1258" y="1068" fill="#999" font-size="11" text-anchor="end">companies in it</text>
+<line x1="655.0" y1="872" x2="655.0" y2="942" stroke="#555" stroke-width="2" marker-end="url(#a)"/><text x="667.0" y="912" font-weight="bold" fill="#222" text-anchor="start">IN_CLUSTER</text><text x="667.0" y="928" font-size="11" fill="#777" text-anchor="start"></text>
+<line x1="1105.0" y1="850" x2="1105.0" y2="942" stroke="#555" stroke-width="2" marker-end="url(#a)"/><text x="1117.0" y="912" font-weight="bold" fill="#222" text-anchor="start">IN_CLUSTER</text><text x="1117.0" y="928" font-size="11" fill="#777" text-anchor="start"></text>
+<rect x="1390" y="730" width="330" height="150" rx="10" fill="#F2F7FD" stroke="#4C8EDA" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="1408" y="758" fill="#222" font-weight="bold">Resolution links</text>
+<text x="1408" y="775" fill="#666">origin: resolution</text>
+<text x="1408" y="792" fill="#666"></text>
+<text x="1408" y="809" fill="#222" font-weight="bold">PRODUCT_OF 775</text>
+<text x="1408" y="826" fill="#666">  :Product → :Company</text>
+<text x="1408" y="843" fill="#222" font-weight="bold">SUBSIDIARY_OF 109</text>
+<text x="1408" y="860" fill="#666">  :Company → :Company</text>
+<line x1="1555.0" y1="394" x2="1555.0" y2="560" stroke="#555" stroke-width="2" marker-end="url(#a)"/><text x="1543.0" y="473.0" font-weight="bold" fill="#222" text-anchor="end">MENTIONS</text><text x="1543.0" y="489.0" font-size="11" fill="#777" text-anchor="end">118,012 · Chunk → every entity its facts name</text>
+<rect x="40" y="386" width="330" height="406" rx="10" fill="#FEF6F1" stroke="#F79767" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="58" y="416" font-weight="bold" fill="#222">Fact edges (96,563)</text>
+<text x="58" y="438" font-size="11.5" fill="#666">one per fact and fiscal year, 99.6% verified</text>
+<text x="58" y="456" font-size="11.5" fill="#666">props: fiscal_year, ticker, chunk_ids,</text>
+<text x="58" y="472" font-size="11.5" fill="#666">evidence, verified, schema_version</text>
+<text x="66" y="502" font-size="12" fill="#222" xml:space="preserve">COMPETES_WITH  Company→Company</text>
+<text x="66" y="523" font-size="12" fill="#222" xml:space="preserve">HAS_SUPPLIER   Company→Company</text>
+<text x="66" y="544" font-size="12" fill="#222" xml:space="preserve">INTEGRATES_WITH Company→Company</text>
+<text x="66" y="565" font-size="12" fill="#222" xml:space="preserve">HAS_CUSTOMER   Company→Company</text>
+<text x="66" y="586" font-size="12" fill="#222" xml:space="preserve">PARTNERS_WITH  Company→Company</text>
+<text x="66" y="607" font-size="12" fill="#222" xml:space="preserve">ACQUIRED       Company→Company</text>
+<text x="66" y="628" font-size="12" fill="#222" xml:space="preserve">OFFERS         Company→Product</text>
+<text x="66" y="649" font-size="12" fill="#222" xml:space="preserve">HAS_SEGMENT    Company→Segment</text>
+<text x="66" y="670" font-size="12" fill="#222" xml:space="preserve">INCLUDES       Segment→Product</text>
+<text x="66" y="691" font-size="12" fill="#222" xml:space="preserve">FACES_RISK     Company→Risk</text>
+<text x="66" y="712" font-size="12" fill="#222" xml:space="preserve">CONCERNS       Risk→Geography</text>
+<text x="66" y="733" font-size="12" fill="#222" xml:space="preserve">FOCUSES_ON     Company→Theme</text>
+<text x="66" y="754" font-size="12" fill="#222" xml:space="preserve">OPERATES_IN    Company→Geography</text>
+<text x="66" y="775" font-size="12" fill="#222" xml:space="preserve">LOCATED_IN     Company→Geography</text>
+<line x1="205.0" y1="306" x2="205.0" y2="386" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<text x="217.0" y="350" font-size="11" fill="#777">subject → object</text>
+<text x="40" y="1174" fill="#555">Boxes = node labels (like tables), rows = properties. Arrows = relationship types, with counts.</text>
+<text x="40" y="1196" fill="#555">Vector indexes: chunk_embedding (Chunk), entity (all :__Entity__ nodes: Company, Product, Segment, Geography, Risk, Theme). Full-text: topic_names (Risk, Theme).</text>
+<text x="40" y="1218" fill="#555">Every fact edge keeps its source chunk ids and a supporting quote, so answers can cite the passage.</text>
+</svg>

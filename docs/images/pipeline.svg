@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="760" viewBox="0 0 1760 760" font-family="IBM Plex Sans, Helvetica Neue, Helvetica, Arial, sans-serif">
+<defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#9A968E"/></marker><marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#3E7A70"/></marker></defs>
+<rect width="1760" height="760" fill="#F4F3EE"/>
+<text x="40" y="54" font-size="12" fill="#8A867D" font-weight="700">INGESTION · STRUCTURE (no LLM)</text>
+<text x="40" y="304" font-size="12" fill="#8A867D" font-weight="700">INGESTION · FACTS (LLM extraction, resumable job store)</text>
+<text x="40" y="584" font-size="12" fill="#8A867D" font-weight="700">QUERY (every question)</text>
+<rect x="40" y="70" width="230" height="104" rx="10" fill="#FBFAF7" stroke="#CFCBC2" stroke-width="1.6"/>
+<text x="155.0" y="112.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">10-K filings</text>
+<text x="155.0" y="132.0" text-anchor="middle" font-size="12.5" fill="#6B6860">950 filings, FY2015–2024</text>
+<text x="155.0" y="148.0" text-anchor="middle" font-size="12.5" fill="#6B6860">Items 1, 1A, 7, 7A · ~38M tokens</text>
+<line x1="276" y1="122.0" x2="304" y2="122.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="310" y="70" width="230" height="104" rx="10" fill="#FBFAF7" stroke="#CFCBC2" stroke-width="1.6"/>
+<text x="425.0" y="112.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">Chunk</text>
+<text x="425.0" y="132.0" text-anchor="middle" font-size="12.5" fill="#6B6860">by headings and risk titles</text>
+<text x="425.0" y="148.0" text-anchor="middle" font-size="12.5" fill="#6B6860">≤ 400 tokens · 170,187 chunks</text>
+<line x1="546" y1="122.0" x2="574" y2="122.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="580" y="70" width="230" height="104" rx="10" fill="#E3ECE9" stroke="#3E7A70" stroke-width="1.6"/>
+<text x="695.0" y="101.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">Structural</text>
+<text x="695.0" y="123.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">graph</text>
+<text x="695.0" y="143.0" text-anchor="middle" font-size="12.5" fill="#6B6860">Company › Filing ›</text>
+<text x="695.0" y="159.0" text-anchor="middle" font-size="12.5" fill="#6B6860">Section › Chunk</text>
+<line x1="816" y1="122.0" x2="844" y2="122.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="850" y="70" width="230" height="104" rx="10" fill="#E3ECE9" stroke="#3E7A70" stroke-width="1.6"/>
+<text x="965.0" y="112.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">Embed</text>
+<text x="965.0" y="132.0" text-anchor="middle" font-size="12.5" fill="#6B6860">bge-base, 768-d, local</text>
+<text x="965.0" y="148.0" text-anchor="middle" font-size="12.5" fill="#6B6860">vector index chunk_embedding</text>
+<rect x="310" y="320" width="230" height="104" rx="10" fill="#FBFAF7" stroke="#CFCBC2" stroke-width="1.6"/>
+<text x="425.0" y="362.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">Cheap filters</text>
+<text x="425.0" y="382.0" text-anchor="middle" font-size="12.5" fill="#6B6860">company dictionary + GLiNER</text>
+<text x="425.0" y="398.0" text-anchor="middle" font-size="12.5" fill="#6B6860">route A titles · route B chunks</text>
+<line x1="546" y1="372.0" x2="574" y2="372.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="580" y="320" width="230" height="104" rx="10" fill="#17252D" stroke="#17252D" stroke-width="1.6"/>
+<text x="695.0" y="362.0" text-anchor="middle" font-size="18" font-weight="700" fill="#FFFFFF">Extract</text>
+<text x="695.0" y="382.0" text-anchor="middle" font-size="12.5" fill="#D5D9DB">31,625 items, cached</text>
+<text x="695.0" y="398.0" text-anchor="middle" font-size="12.5" fill="#D5D9DB">Groq ∥ Antigravity ∥ Sonnet</text>
+<line x1="816" y1="372.0" x2="844" y2="372.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="850" y="320" width="230" height="104" rx="10" fill="#FBFAF7" stroke="#CFCBC2" stroke-width="1.6"/>
+<text x="965.0" y="362.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">Validate</text>
+<text x="965.0" y="382.0" text-anchor="middle" font-size="12.5" fill="#6B6860">schema v3: 6 types,</text>
+<text x="965.0" y="398.0" text-anchor="middle" font-size="12.5" fill="#6B6860">14 relations · quote check</text>
+<line x1="1086" y1="372.0" x2="1114" y2="372.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="1120" y="320" width="230" height="104" rx="10" fill="#17252D" stroke="#17252D" stroke-width="1.6"/>
+<text x="1235.0" y="362.0" text-anchor="middle" font-size="18" font-weight="700" fill="#FFFFFF">Resolve</text>
+<text x="1235.0" y="382.0" text-anchor="middle" font-size="12.5" fill="#D5D9DB">entity map: 7,138 entities</text>
+<text x="1235.0" y="398.0" text-anchor="middle" font-size="12.5" fill="#D5D9DB">LLM judge · risk/theme clusters</text>
+<line x1="1356" y1="372.0" x2="1384" y2="372.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="1390" y="320" width="230" height="104" rx="10" fill="#E3ECE9" stroke="#3E7A70" stroke-width="1.6"/>
+<text x="1505.0" y="362.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">Fact graph</text>
+<text x="1505.0" y="382.0" text-anchor="middle" font-size="12.5" fill="#6B6860">96,563 fact edges</text>
+<text x="1505.0" y="398.0" text-anchor="middle" font-size="12.5" fill="#6B6860">one per fact and year</text>
+<rect x="40" y="600" width="230" height="104" rx="10" fill="#FBFAF7" stroke="#CFCBC2" stroke-width="1.6"/>
+<text x="155.0" y="658.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">Question</text>
+<line x1="276" y1="652.0" x2="304" y2="652.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="310" y="600" width="230" height="104" rx="10" fill="#17252D" stroke="#17252D" stroke-width="1.6"/>
+<text x="425.0" y="642.0" text-anchor="middle" font-size="18" font-weight="700" fill="#FFFFFF">Router</text>
+<text x="425.0" y="662.0" text-anchor="middle" font-size="12.5" fill="#D5D9DB">picks 1 of 9 templates</text>
+<text x="425.0" y="678.0" text-anchor="middle" font-size="12.5" fill="#D5D9DB">+ links names to nodes</text>
+<line x1="546" y1="652.0" x2="574" y2="652.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="580" y="600" width="230" height="104" rx="10" fill="#E3ECE9" stroke="#3E7A70" stroke-width="1.6"/>
+<text x="695.0" y="642.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">Graph rows</text>
+<text x="695.0" y="662.0" text-anchor="middle" font-size="12.5" fill="#6B6860">Cypher template</text>
+<text x="695.0" y="678.0" text-anchor="middle" font-size="12.5" fill="#6B6860">(text-to-Cypher fallback)</text>
+<line x1="816" y1="652.0" x2="844" y2="652.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="850" y="600" width="230" height="104" rx="10" fill="#E3ECE9" stroke="#3E7A70" stroke-width="1.6"/>
+<text x="965.0" y="642.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">Passages</text>
+<text x="965.0" y="662.0" text-anchor="middle" font-size="12.5" fill="#6B6860">vector search filtered by</text>
+<text x="965.0" y="678.0" text-anchor="middle" font-size="12.5" fill="#6B6860">company · year · section</text>
+<line x1="1086" y1="652.0" x2="1114" y2="652.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="1120" y="600" width="230" height="104" rx="10" fill="#17252D" stroke="#17252D" stroke-width="1.6"/>
+<text x="1235.0" y="642.0" text-anchor="middle" font-size="18" font-weight="700" fill="#FFFFFF">Answer</text>
+<text x="1235.0" y="662.0" text-anchor="middle" font-size="12.5" fill="#D5D9DB">gpt-oss-120b on Groq</text>
+<text x="1235.0" y="678.0" text-anchor="middle" font-size="12.5" fill="#D5D9DB">cites [G#] [C#] [P#]</text>
+<line x1="1356" y1="652.0" x2="1384" y2="652.0" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="1390" y="600" width="230" height="104" rx="10" fill="#FBFAF7" stroke="#CFCBC2" stroke-width="1.6"/>
+<text x="1505.0" y="642.0" text-anchor="middle" font-size="18" font-weight="700" fill="#17252D">Claim check</text>
+<text x="1505.0" y="662.0" text-anchor="middle" font-size="12.5" fill="#6B6860">no LLM: uncited or</text>
+<text x="1505.0" y="678.0" text-anchor="middle" font-size="12.5" fill="#6B6860">unsupported statements</text>
+<line x1="425.0" y1="180" x2="425.0" y2="294" stroke="#9A968E" stroke-width="1.6" marker-end="url(#h)"/>
+<text x="437.0" y="243.0" font-size="13" fill="#6B6860">chunks</text>
+<path d="M1505.0,428 V500 H695.0 V594" fill="none" stroke="#3E7A70" stroke-width="2" marker-end="url(#t)"/>
+<text x="707.0" y="492" font-size="13" fill="#3E7A70">template Cypher over the facts</text>
+<path d="M1084,122.0 H1710 V530 H965.0 V594" fill="none" stroke="#3E7A70" stroke-width="2" marker-end="url(#t)"/>
+<text x="977.0" y="550" font-size="13" fill="#3E7A70">nearest chunks</text>
+<rect x="40" y="722" width="16" height="16" rx="3" fill="#17252D"/><text x="64" y="735" font-size="13" fill="#6B6860">LLM call (cached)</text><rect x="210" y="722" width="16" height="16" rx="3" fill="#E3ECE9" stroke="#3E7A70"/><text x="234" y="735" font-size="13" fill="#6B6860">stored in Neo4j / read from Neo4j</text>
+</svg>
