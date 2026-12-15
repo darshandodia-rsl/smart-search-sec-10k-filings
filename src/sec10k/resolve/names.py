@@ -39,7 +39,7 @@ DECISIONS = ("SAME", "PRODUCT_OF", "SUBSIDIARY_OF", "DIFFERENT")
 class Key:
     """One rule key: every spelling that normalizes to it, over both types and all filers."""
 
-    key: str
+    key: str                                             # normalized name (punctuation, case, spacing, "Inc." removed)
     variants: Counter = field(default_factory=Counter)   # spelling -> fact-edge ends using it
     by_label: Counter = field(default_factory=Counter)   # "Company" / "Product" -> fact-edge ends
     filers: set = field(default_factory=set)             # tickers whose facts use the key
