@@ -163,7 +163,7 @@ def _mentions_company(text: str, ticker: str, short: str) -> bool:
 
 
 def topic_words(phrases: list[str]) -> list[str]:
-    """Content words of the plan's topic phrases and their alternative wordings (lower case,
+    """Content words of the route's topic phrases and their alternative wordings (lower case,
     common words dropped), e.g. ["small number of semiconductor suppliers"] ->
     ["number", "semiconductor", "small", "suppliers"]."""
     words = {w.lower() for p in phrases for w in re.findall(r"[A-Za-z][A-Za-z0-9]+", p)}
@@ -177,54 +177,108 @@ def _contains_word(text: str, word: str) -> bool:
 
 
 def check(answer: str, sources: dict[str, str], topics: list[str]) -> list[Finding]:
-    """All findings for one answer, most severe kind first.
+    """Check one answer against its own sources and return every problem found.
 
-    `sources`: source key -> the source text given to the answer model (graph fact lines,
-    year lines, computed rows, passages). The block titles and the graph header are not
-    included: the header repeats the question's wording ("pattern: ?x FACES_RISK small number
-    of semiconductor suppliers"), so it would hide exactly the echo this module looks for.
-    `topics`: the plan's topic phrases and their alternatives (see `plan_topics`).
-    Underscores count as spaces, so "HAS_SUPPLIER" contains the word "supplier".
+    Where it fits: `answer.py` calls this right after the LLM writes an answer, and the
+    findings are shown next to the answer (CLI and API). It costs nothing (no LLM call),
+    so it runs on every answer.
+
+    Inputs:
+    - `answer`: the answer text the LLM wrote, with citations like [G2][P1].
+    - `sources`: source key -> the exact text the answer model was shown for that key
+      ({"G1": '{"company": "PANW", ...}', "P1": "PANW (PANW FY2023, ...) ..."}). Only the
+      numbered sources are passed, not the block titles or the graph header: the header and
+      its notes can repeat the question's own wording, and then a word the model copied from
+      the question would look "found in the sources" when no real source contains it.
+    - `topics`: the question's topic phrase and its other wordings (see `route_topics`),
+      e.g. ["small number of semiconductor suppliers", "chip supplier concentration"].
+
+    How it works: the answer is split into statements (one per line; see `statements`), and
+    each statement goes through four checks, in this order:
+      1. Missing key: does it cite a key that doesn't exist (e.g. [P9] with only 5 passages)?
+      2. Company: does every company it names appear in the sources it cites?
+      3. Topic word: does it use a word from the question's topic that its sources never use?
+      4. Uncited: does it name a company or year without citing anything?
+
+    Returns the findings sorted most severe kind first (order set by SEVERITY).
     """
     findings: list[Finding] = []
-    qwords = topic_words(topics)
-    sources = {k: v.replace("_", " ") for k, v in sources.items()}
-    all_text = "\n".join(sources.values())
-    for st in statements(answer):
-        missing = [k for k in st.keys if k not in sources]
-        if missing:
-            findings.append(Finding("missing_key", st.text, f"cites {', '.join(missing)}, not among the sources"))
-        known = [k for k in st.keys if k in sources]
-        cited = "\n".join(sources[k] for k in known) if known else all_text
-        named = [(t, s) for t, s, pat in _companies()
-                 if pat.search(st.text) or f"({t})" in st.text]
-        for ticker, short in named:
-            if _mentions_company(cited, ticker, short):
-                continue
-            elsewhere = [k for k, v in sources.items() if k not in known and _mentions_company(v, ticker, short)]
-            if elsewhere:
-                findings.append(Finding("cited_elsewhere", st.text,
-                                        f"names {short} ({ticker}); its cited sources do not mention it, "
-                                        f"{', '.join(elsewhere[:3])} do"))
+    question_words = topic_words(topics)   # e.g. ["number", "semiconductor", "small", "suppliers"]
+
+    # Graph rows use relation names like "HAS_SUPPLIER". Turning "_" into spaces lets the
+    # word check find "supplier" in them, the same way it finds it in normal text.
+    sources = {key: text.replace("_", " ") for key, text in sources.items()}
+    all_sources_text = "\n".join(sources.values())
+
+    for statement in statements(answer):
+        # ---- Check 1: cited keys that are not among the sources --------------------------
+        # Usually a typo or a made-up key by the model; the claim can't be traced back at all.
+        missing_keys = [key for key in statement.keys if key not in sources]
+        if missing_keys:
+            findings.append(Finding("missing_key", statement.text,
+                                    f"cites {', '.join(missing_keys)}, not among the sources"))
+
+        # The text this statement is judged against: its valid cited sources joined together.
+        # A statement that cites nothing (valid) is judged against ALL sources, since an
+        # uncited line claims to summarise the sources as a whole.
+        valid_keys = [key for key in statement.keys if key in sources]
+        if valid_keys:
+            cited_text = "\n".join(sources[key] for key in valid_keys)
+        else:
+            cited_text = all_sources_text
+
+        # ---- Check 2: companies named in the statement but missing from its sources -------
+        # A company counts as named if its short name appears ("Palo Alto Networks") or its
+        # ticker is written in brackets ("(PANW)").
+        named_companies = [(ticker, short_name) for ticker, short_name, name_pattern in _companies()
+                           if name_pattern.search(statement.text) or f"({ticker})" in statement.text]
+        for ticker, short_name in named_companies:
+            if _mentions_company(cited_text, ticker, short_name):
+                continue   # fine: the cited sources mention this company
+            # Not in the cited sources. Is it in some *other* source? Then the claim is
+            # probably true but cited wrongly (milder). If no source has it at all, the model
+            # likely brought it in from outside knowledge (serious).
+            other_keys = [key for key, text in sources.items()
+                          if key not in valid_keys and _mentions_company(text, ticker, short_name)]
+            if other_keys:
+                findings.append(Finding("cited_elsewhere", statement.text,
+                                        f"names {short_name} ({ticker}); its cited sources do not mention it, "
+                                        f"{', '.join(other_keys[:3])} do"))
             else:
-                findings.append(Finding("company_not_in_sources", st.text,
-                                        f"names {short} ({ticker}), which no source mentions"))
-        echoed = [] if _NEGATED.search(st.text) else \
-            [w for w in qwords if _contains_word(st.text, w) and not _contains_word(cited, w)]
-        if echoed:
-            where = "its cited sources never use it" if known else "no source uses it"
-            findings.append(Finding("word_not_in_sources", st.text,
-                                    f"uses {', '.join(repr(w) for w in echoed)} from the question's topic; "
+                findings.append(Finding("company_not_in_sources", statement.text,
+                                        f"names {short_name} ({ticker}), which no source mentions"))
+
+        # ---- Check 3: topic words echoed from the question, not taken from the sources ----
+        # Example: the question asks about "semiconductor suppliers", the sources only say
+        # "hardware component suppliers", yet the answer says "semiconductor". The model
+        # repeated the question instead of reporting what the filings say.
+        # Statements that say something is absent ("no source mentions semiconductors") are
+        # skipped: there, using the question's word is correct.
+        if _NEGATED.search(statement.text):
+            echoed_words = []
+        else:
+            echoed_words = [word for word in question_words
+                            if _contains_word(statement.text, word) and not _contains_word(cited_text, word)]
+        if echoed_words:
+            where = "its cited sources never use it" if valid_keys else "no source uses it"
+            findings.append(Finding("word_not_in_sources", statement.text,
+                                    f"uses {', '.join(repr(w) for w in echoed_words)} from the question's topic; "
                                     f"{where}"))
-        if not st.keys and (named or _YEAR.search(st.text)):
-            findings.append(Finding("uncited", st.text, "names a company or a year but cites no source"))
-    return sorted(findings, key=lambda f: SEVERITY.index(f.kind))
+
+        # ---- Check 4: a concrete claim (company or fiscal year) with no citation ----------
+        # Lines without a company or year are often framing ("Here is the list:") and are
+        # left alone. Least severe: the claim may well be right, it just can't be traced.
+        if not statement.keys and (named_companies or _YEAR.search(statement.text)):
+            findings.append(Finding("uncited", statement.text, "names a company or a year but cites no source"))
+
+    # Most severe first, so the worst problems are read first in the CLI and API output.
+    return sorted(findings, key=lambda finding: SEVERITY.index(finding.kind))
 
 
-def plan_topics(plan) -> list[str]:
-    """The topic phrases of a query plan (risk/theme names kept as text) and their
-    alternative wordings, the input `check` needs."""
-    return [w for e in plan.entities if e.method == "topic" for w in (e.text, *e.alternatives)]
+def route_topics(route) -> list[str]:
+    """The topic phrase of a route and its other wordings, the input `check` needs."""
+    r = route.reading
+    return [r.topic, *r.alternatives] if r.topic else []
 
 
 def summary(findings: list[Finding]) -> str:
@@ -250,16 +304,13 @@ def show(findings: list[Finding], uncited_examples: int = 2) -> str:
 def _read_saved(path: str) -> tuple[str, str, dict[str, str], list[str]]:
     """Question, answer, sources and topic phrases from a saved benchmark output (the
     runner's file format: the printed answer, then '==== FULL SOURCES ====' with
-    '[KEY] (kind)' blocks, then '==== PLAN ====' with the plan's repr)."""
+    '[KEY] (kind)' blocks, then '==== PLAN ====' with the route's repr)."""
     raw = open(path, encoding="utf-8").read()
     head, rest = raw.split("==== FULL SOURCES ====", 1)
     rest, plan = rest.split("==== PLAN ====", 1)
-    topics = []
-    for ent in plan.split("LinkedEntity(")[1:]:  # one entity's repr per piece
-        m = re.match(r"text='([^']*)'", ent)
-        alt = re.search(r"alternatives=\[([^\]]*)\]", ent)
-        if m and "method='topic'" in ent:
-            topics += [m.group(1)] + (re.findall(r"'([^']*)'", alt.group(1)) if alt else [])
+    topic = re.search(r"topic='([^']*)'", plan)
+    alt = re.search(r"alternatives=\[([^\]]*)\]", plan)
+    topics = [topic.group(1)] + (re.findall(r"'([^']*)'", alt.group(1)) if alt else []) if topic else []
     question = head.splitlines()[0][3:]
     answer = head.split("\n\n", 1)[1].split("\nRoute:")[0].strip()
     sources = {m.group(1): m.group(2).strip()
