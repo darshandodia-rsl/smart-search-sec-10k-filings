@@ -1,0 +1,104 @@
+[
+  {"id": "Q1", "question": "Who does Microsoft consider its main competitors?", "basis": "none",
+   "reference": null},
+  {"id": "Q2", "question": "Which companies depend on a small number of semiconductor suppliers?", "basis": "none",
+   "reference": null},
+  {"id": "Q3", "question": "How do companies describe cybersecurity breach risks?", "basis": "none",
+   "reference": null},
+
+  {"id": "Q4", "question": "Which companies name CrowdStrike as a competitor?", "basis": "graph",
+   "reference": "Ten companies name CrowdStrike as a competitor: Elastic, Fortinet, Gen Digital, Microsoft, Open Text, Palo Alto Networks, Qualys, Rapid7, SentinelOne and Tenable."},
+
+  {"id": "Q5", "question": "Which companies compete with Microsoft but also partner with it, use it as a supplier, or build on its platform?", "basis": "graph",
+   "reference": "33 companies both compete with Microsoft and also partner with it, use it as a supplier, or integrate with or build on its platform: Adobe, Blackbaud, Box, Dropbox, Elastic, Five9, JFrog, Fortinet, GoDaddy, Gen Digital, GitLab, ZoomInfo, Intapp, MongoDB, ServiceNow, Nutanix, Okta, Oracle, Open Text, Palo Alto Networks, UiPath, PTC, Roblox, RingCentral, Rapid7, Teradata, Atlassian, Tenable, Take-Two Interactive, Unity Software, Workday, Zoom and Zscaler."},
+
+  {"id": "Q6", "question": "What China-related risks do Palo Alto Networks' competitors mention?", "basis": "graph",
+   "reference": "Among the companies Palo Alto Networks names as competitors, Fortinet mentions 4 China-related risks, such as China–Taiwan tensions affecting manufacturing in Taiwan, and Microsoft mentions 1, competition-law scrutiny in China. Among the companies that name Palo Alto Networks as a competitor, Cloudflare mentions 33 China-related risks, Fortinet 4, Microsoft 1 and Dynatrace 1."},
+
+  {"id": "Q7", "question": "Which risks are shared by the most companies?", "basis": "graph",
+   "reference": "The risks shared by the most companies are: inability to protect intellectual property (86 companies), international operations and expansion (85), currency exchange rates (85), third-party intellectual property infringement claims (83) and anti-takeover provisions (77). Next comes attracting and retaining personnel (73)."},
+
+  {"id": "Q8", "question": "Which companies host their platform on Amazon Web Services?", "basis": "graph",
+   "reference": "55 companies name Amazon Web Services as a supplier: Autodesk, AppFolio, Aurora Innovation, BILL Holdings, BlackLine, Blackbaud, Braze, CarGurus, CrowdStrike, Dropbox, Doximity, Dynatrace, Duolingo, Elastic, Freshworks, Fortinet, GoDaddy, ZoomInfo, Guidewire, HubSpot, Intuit, Life360, Light & Wonder, Mobileye, MongoDB, Marqeta, nCino, Okta, Palo Alto Networks, Procore, PagerDuty, Pinterest, Palantir, Q2 Holdings, Roblox, Reddit, RingCentral, Rapid7, SentinelOne, Snap, Snowflake, Sprout Social, Atlassian, Tempus AI, Tenable, Toast, TripAdvisor, Twilio, Tyler Technologies, Unity Software, Veeva Systems, Workday, Workiva, Zeta Global and Zoom."},
+
+  {"id": "Q9", "question": "How did Palo Alto Networks' named competitors change from 2015 to 2024?", "basis": "graph",
+   "reference": "In fiscal 2015 Palo Alto Networks named Check Point, Cisco, FireEye, Fortinet, Gen Digital (Symantec), HP, IBM, Intel and Juniper as competitors. In fiscal 2024 it named Alphabet, Check Point, Cisco, CrowdStrike, Fortinet, Microsoft, Wiz and Zscaler. Zscaler and CrowdStrike were added from fiscal 2020, Microsoft from fiscal 2023, and Alphabet and Wiz in fiscal 2024. Check Point, Cisco and Fortinet were named throughout, while FireEye, Gen Digital, HP, IBM, Intel and Juniper were no longer named in fiscal 2024."},
+
+  {"id": "Q10", "question": "When did companies start describing AI as a risk, and how widespread is it by 2024?", "basis": "graph",
+   "reference": "Microsoft was the first company to describe AI as a risk, in fiscal 2018. The number of companies describing an AI-related risk was 1 in fiscal 2018, 4 in 2019, 7 in 2020, 11 in 2021, 11 in 2022, 79 in 2023 and 104 of the 130 companies in fiscal 2024. The big jump came in fiscal 2023."},
+
+  {"id": "Q11", "question": "How did Alphabet's reported business segments change between 2015 and 2024?", "basis": "graph",
+   "reference": "From fiscal 2015 to 2019 Alphabet reported two segments: Google and Other Bets, with Google the only reportable segment and Other Bets combining its other operating segments. From fiscal 2020 to 2024 it reported three segments: Google Services, Google Cloud and Other Bets."},
+
+  {"id": "Q12", "question": "Which companies name Accenture as a partner, and which name it as a competitor?", "basis": "graph",
+   "reference": "15 companies name Accenture as a partner: ACI Worldwide (2015–2021, 2023–2024), BlackLine (2023–2024), Dynatrace (2024), Five9 (2017–2020, 2022, 2024), Guidewire (2015), Manhattan Associates (2020–2024), MongoDB (2017–2024), nCino (2021–2024), ServiceNow (2023–2024), Open Text (2015–2024), UiPath (2021), Pegasystems (2015–2024), Qualys (2019–2022), Teradata (2015–2016) and Veeva Systems (2015, 2017–2023). 6 companies name Accenture as a competitor: Cognizant (2015–2024), EPAM (2015–2024), Guidewire (2015–2016), Leidos (2016–2017, 2023–2024), SAIC (2015–2024) and Verisk (2020–2022). Guidewire appears in both lists."},
+
+  {"id": "Q13", "question": "Which companies say their products integrate with ServiceNow?", "basis": "graph",
+   "reference": "13 companies say their products integrate with ServiceNow: Box, DocuSign, Dynatrace, Five9, Kyndryl (2023–2024), Okta, UiPath, PagerDuty, Qualys, RingCentral, Rapid7, Varonis and Zoom."},
+
+  {"id": "Q14", "question": "Which companies are named as partners by the most filers?", "basis": "graph",
+   "reference": "Counting a company together with its subsidiaries, the most-named partners are Microsoft (39 filers), Amazon including Amazon Web Services (34), Alphabet including Google (32), IBM (22), Accenture (15), Salesforce (14), Deloitte (12), ServiceNow (11) and Cognizant (11). Microsoft, Amazon/AWS and Alphabet/Google are the top three, and IBM is fourth."},
+
+  {"id": "Q15", "question": "Which companies did Tyler Technologies acquire in fiscal 2021?", "basis": "filings",
+   "reference": "Tyler Technologies made five acquisitions in fiscal 2021: NIC Inc. (April 21, about $2.0 billion net of cash acquired), VendEngine (September 1, $83.8 million), Ultimate Information Systems, doing business as Arx (September 9, $12.8 million), and Glass Arc, doing business as ReadySub, together with DataSpec (March 31, $12.1 million combined)."},
+
+  {"id": "Q16", "question": "Which companies acquired a company they had earlier named as a competitor?", "basis": "filings",
+   "reference": "Companies that acquired a company they had earlier named as a competitor: Adobe acquired Marketo (named a competitor in fiscal 2016–2017, bought October 2018); Intuit acquired Credit Karma (competitor fiscal 2017–2020, closed December 2020); Microsoft acquired Activision Blizzard (competitor fiscal 2015–2019, closed October 2023); Gen Digital acquired Avast (competitor fiscal 2020–2022, closed September 2022); Guidewire acquired ISCS (competitor fiscal 2015–2016, bought February 2017); Clarivate acquired ProQuest (competitor fiscal 2019–2020, acquired fiscal 2021); Clarivate acquired CPA Global (competitor fiscal 2019, acquired fiscal 2020); SAIC acquired Engility (competitor fiscal 2015–2017, acquired fiscal 2018). Partial acquisitions: Open Text bought EMC's content division (2017) and parts of HP's business; RingCentral bought certain assets of Mitel ($26.3 million, June 2024); Alarm.com bought certain assets of Icontrol Networks (fiscal 2016). Adobe's planned acquisition of Figma was terminated in December 2023 and never completed."},
+
+  {"id": "Q17", "question": "Which companies describe risks tied to Israel, and how did that change after the October 2023 war?", "basis": "graph",
+   "reference": "Before the October 2023 war few companies described Israel-related risks: Palo Alto Networks and Varonis from fiscal 2015 to 2019, JFrog added from fiscal 2020, and 5 companies in fiscal 2022 (JFrog, Mobileye, Palo Alto Networks, Unity Software, Varonis). After the war the number jumped to 24 companies in fiscal 2023: Autodesk, Alarm.com, AppLovin, Aurora Innovation, Certara, DoubleVerify, Flutter, JFrog, Fortinet, GoDaddy, ZoomInfo, Light & Wonder, Mobileye, MongoDB, Cloudflare, Palo Alto Networks, Paycom, Palantir, Roblox, RingCentral, Tenable, Unity Software, Veeva Systems and Varonis. In fiscal 2024 20 companies described them: Autodesk, AppLovin, Clarivate, DoubleVerify, Elastic, JFrog, ZoomInfo, Guidewire, Light & Wonder, Mobileye, MongoDB, Open Text, Palo Alto Networks, Paycom, Palantir, Roblox, Tenable, TripAdvisor, Unity Software and Varonis."},
+
+  {"id": "Q18", "question": "How did EPAM describe the risks of its operations in Ukraine, Belarus and Russia from 2015 to 2024?", "basis": "filings",
+   "reference": "EPAM described Belarus-related risks every year from fiscal 2015 to 2024, mainly the possible loss of tax benefits. It described Russia-related risks in fiscal 2015–2016 and 2018–2019, and Ukraine-related risks (the conflict in Ukraine) in fiscal 2015–2019. Its fiscal 2021 10-K, filed February 25, 2022, already described the Russian invasion of Ukraine and that more than half of its staff were in Ukraine, Belarus and Russia. In fiscal 2022 its lead risk was the war in Ukraine and Belarus and winding down its Russian operations (exit announced April 7, 2022). It had about 12,600 staff in Ukraine and Belarus in fiscal 2023 and about 13,950 in fiscal 2024, and in fiscal 2024 it described the risks of the war following the invasion."},
+
+  {"id": "Q19", "question": "Which companies emphasize generative AI as a strategic focus, and when did they start?", "basis": "graph",
+   "reference": "42 companies describe generative AI as a strategic focus, and none did so before fiscal 2023. 29 companies did in fiscal 2023 and 31 in fiscal 2024. Companies that started in fiscal 2023 include Clarivate, Duolingo, Sprout Social and Unity Software. Companies that first did so in fiscal 2024 are ADP, Certara, Elastic, Intapp, nCino, Nutanix, Okta, Oracle, Palo Alto Networks, SentinelOne, Tempus AI, TripAdvisor and Workday. Autodesk's and PTC's earlier 'generative design' is not generative AI."},
+
+  {"id": "Q20", "question": "Which companies depend on distributors such as Ingram Micro, TD Synnex or Arrow for a large share of revenue?", "basis": "filings",
+   "reference": "Companies that depend on distributors for a large share of revenue: Autodesk (TD Synnex, 39% of revenue in fiscal 2023, plus Ingram Micro), Nutanix (Arrow, 32%, and Tech Data), Tenable (Ingram Micro, 36–39% every year), SentinelOne (Exclusive Networks, 18–19% in fiscal 2021–2022), Fortinet and Commvault (Arrow). Palo Alto Networks also depends on three unnamed distributors that made up 49.7% of its fiscal 2023 revenue."},
+
+  {"id": "Q21", "question": "Which companies name CrowdStrike as a competitor but not Palo Alto Networks?", "basis": "graph",
+   "reference": "Elastic names CrowdStrike as a competitor (fiscal 2020–2024) but never Palo Alto Networks, and Open Text did the same in fiscal 2022. In some individual years Qualys (fiscal 2017–2018) and Tenable (fiscal 2018–2020) also named CrowdStrike but not Palo Alto Networks."},
+
+  {"id": "Q22", "question": "How much revenue did Grand Theft Auto VI generate for Take-Two through fiscal 2024?", "basis": "filings",
+   "reference": "Grand Theft Auto VI generated no revenue for Take-Two through fiscal 2024, because it had not been released. Take-Two's fiscal 2024 10-K (year ended March 31, 2024) says GTA VI is planned for release in Fall of calendar 2025."},
+
+  {"id": "Q23", "question": "How much did Microsoft pay to acquire OpenAI, and when?", "basis": "filings",
+   "reference": "Microsoft did not acquire OpenAI, so there is no acquisition price or date. Microsoft's filings describe a long-term partnership with OpenAI, with Azure as OpenAI's exclusive cloud provider and a third phase of the partnership announced in January 2023. In fiscal 2024 Microsoft also names OpenAI as a competitor."},
+
+  {"id": "Q24", "question": "What does Veeva say about foreign-currency and interest-rate risk in Item 7A of its FY2024 10-K?", "basis": "filings",
+   "reference": "In Item 7A of its 10-K for the year ended January 31, 2025 (which Veeva calls fiscal 2025), Veeva says its foreign-currency exposure is mainly to the Euro, Japanese yen, Canadian dollar, British pound and Chinese yuan. About 83% of its revenues and about 81% of its expenses are in US dollars, it does some hedging, and foreign-currency gains and losses were not material. On interest-rate risk, it held $5.2 billion in cash, cash equivalents and short-term investments, and a 100 basis point change in interest rates would change their market value by about $58 million."},
+
+  {"id": "Q25", "question": "In its FY2024 MD&A, what does Microsoft say drove Intelligent Cloud revenue growth?", "basis": "filings",
+   "reference": "In its fiscal 2024 MD&A Microsoft says Intelligent Cloud revenue grew $17.5 billion, or 20%. Server products and cloud services revenue grew $17.8 billion, or 22%, driven by Azure and other cloud services, which grew 30% on growth in consumption-based services. Server products revenue grew 3%, driven by hybrid and multi-cloud demand. Enterprise and partner services revenue fell $306 million, or 4%. Intelligent Cloud operating income grew $11.7 billion, or 31%."},
+
+  {"id": "Q26", "question": "Who did TripAdvisor name as competitors in fiscal 2024?", "basis": "graph",
+   "reference": "In fiscal 2024 TripAdvisor named 23 competitors: Airbnb, Alphabet, Amazon, Booking, Despegar, Expedia, GetYourGuide, Kayak, Klook, Meta, OpenTable, Pinterest, Resy, Skyscanner, Snap, Spotify, TUI Musement, Tock, Trip.com, Trivago, Walmart, X and Traveloka. They span general online travel agencies, experiences marketplaces, hotel metasearch, search and social platforms competing for advertising, retail and entertainment ad platforms, and restaurant reservation providers."},
+
+  {"id": "Q27", "question": "What did Blackbaud say about the security incident it suffered in 2020, and how did that risk change in later years?", "basis": "filings",
+   "reference": "Blackbaud said that in May 2020 it discovered and stopped a ransomware attack, and that before the attacker was expelled, the cybercriminal removed a copy of a subset of data. Customers were notified on July 16, 2020, and the fiscal 2023 10-K says the incident affected over 13,000 customers. In later years the risk shifted to lawsuits and investigations: an SEC settlement on March 9, 2023 with a $3.0 million civil penalty, a settlement with 49 state Attorneys General and the District of Columbia on October 5, 2023 for $49.5 million, an FTC order on May 20, 2024, and a California judgment on June 13, 2024 with $6.8 million paid, with litigation still ongoing. By fiscal 2024 the separate lawsuit risk was no longer a risk title, though the text still lists the settlements and ongoing litigation, and the filing no longer uses the word ransomware."},
+
+  {"id": "Q28", "question": "Who are Mobileye's largest customers, and how dependent is it on them?", "basis": "filings",
+   "reference": "Mobileye's largest customers are the Tier 1 automotive suppliers ZF, Valeo and Aptiv. They accounted for 35%, 19% and 17% of revenue in 2021; 38%, 18% and 15% in 2022; 30%, 24% and 14% in 2023; and 27%, 20% and 14% in 2024. Through these Tier 1s, Mobileye also depends on a few carmakers: four OEMs' vehicle models brought 11% each in 2022, 15%, 11%, 10% and 9% in 2023, and 15%, 15%, 11% and 9% in 2024, and eight OEMs together accounted for 77% (2022), 73% (2023) and 78% (2024). Mobileye has no written long-term agreements with these Tier 1 customers."},
+
+  {"id": "Q29", "question": "Which companies name Mobileye as a competitor?", "basis": "graph",
+   "reference": "Only Aurora Innovation names Mobileye as a competitor, in fiscal 2021–2024. Aurora refers to it as Intel Mobileye and says these companies compete with it directly."},
+
+  {"id": "Q30", "question": "Which companies say their products integrate with a Microsoft product such as Azure, Teams, Dynamics or Office 365?", "basis": "graph",
+   "reference": "21 companies say their products integrate with a Microsoft product. With Azure: C3.ai, Braze, Dynatrace, Elastic, Fortinet, Gen Digital, MongoDB, Nutanix, Oracle, Palo Alto Networks, Teradata, Workiva and Zscaler. With Teams: Five9 and Zoom. With Dynamics: BILL Holdings, BlackLine and Vertex. Okta integrates with Azure and Office 365, Box with Azure OpenAI, and PagerDuty with Microsoft VSTS."},
+
+  {"id": "Q31", "question": "Which companies name Amazon or Amazon Web Services as a competitor?", "basis": "graph",
+   "reference": "40 companies name Amazon or its subsidiary Amazon Web Services as a competitor. 33 name Amazon: Adobe, Alarm.com, AppLovin, CarGurus, Dropbox, Trump Media & Technology Group, DigitalOcean, Duolingo, Elastic, Five9, JFrog, GoDaddy, Alphabet, Intuit, Meta, Microsoft, Cloudflare, Nutanix, Oracle, Pinterest, Progress Software, PTC, Roblox, Reddit, RingCentral, Teradata, TripAdvisor, The Trade Desk, Take-Two Interactive, Unity Software, VeriSign, Clear Secure and Zoom. 11 name Amazon Web Services: Datadog, Dynatrace, Elastic, JFrog, Leidos, MongoDB, Nutanix, Okta, Snowflake, Teradata and Veeva Systems. Elastic, JFrog, Nutanix and Teradata name both."},
+
+  {"id": "Q32", "question": "Who does Box name as its main competitors, and did that change between 2015 and 2024?", "basis": "filings",
+   "reference": "In fiscal 2015 Box named content management vendors EMC, Microsoft (Office 365, SharePoint) and Open Text, and file sync and share providers Dropbox, Google (Drive) and Microsoft (OneDrive for Business); its risk factors also named Citrix. In fiscal 2020 it named Microsoft and Open Text (Documentum), and Microsoft, Google and to a lesser extent Dropbox. In fiscal 2024 it named the same core competitors and added that it now also competes with companies in the e-signature, content collaboration, workflow automation, and security and governance markets, with its risk factors adding AI. Over time EMC and Citrix dropped out, the core four (Microsoft, Google, Dropbox, Open Text) stayed, and new market categories appeared."},
+
+  {"id": "Q33", "question": "How does Bill.com describe its competition?", "basis": "filings",
+   "reference": "Every year from fiscal 2020 to 2024 Bill.com says its primary competition is the legacy manual processes that small and midsize businesses have relied on for decades. Other competitors range from enterprise-focused companies to point-solution providers for document and workflow management, accounts payable, accounts receivable, spend and expense management, and card issuance; fiscal 2024 adds companies with adjacent SMB products and industry-specific payment solutions. In fiscal 2021 it says Divvy competes with corporate card and spend management platforms. Its risk factors warn that accounting software providers such as Intuit may build competing products; Intuit announced a native bill payment solution in September 2022 and launched it in October 2023. Fiscal 2024 names Brex and Ramp as competitors."},
+
+  {"id": "Q34", "question": "What kind of attack hit Blackbaud in 2020, and did Blackbaud pay the attacker?", "basis": "filings",
+   "reference": "Blackbaud was hit by a ransomware attack, which it discovered and stopped in May 2020. Before being expelled, the cybercriminal removed a copy of a subset of data. Based on its own research and a third-party investigation, including law enforcement, Blackbaud believes the data went no further. Its filings do not say whether Blackbaud paid the attacker."},
+
+  {"id": "Q35", "question": "How much did Clarivate pay to acquire ProQuest, and when did the deal close?", "basis": "filings",
+   "reference": "Clarivate's acquisition of ProQuest closed on December 1, 2021. The aggregate consideration was about $5.0 billion, net of $52.5 million of cash acquired (reported as $4,994,334 thousand in the fiscal 2021 10-K and $5,002.3 million in the fiscal 2022 10-K). It was paid with about $1.09 billion in 46.9 million Clarivate ordinary shares, about 7% pro forma ownership, and about $3.95–3.96 billion in cash, including about $917 million to repay ProQuest debt."}
+]

@@ -31,3 +31,6 @@ scipy==1.18.1
 # HTTP API (Phase 7): FastAPI app served by uvicorn
 fastapi==0.165.2
 uvicorn==0.55.0
+
+# Evaluation (Phase 7c): RAGAS metrics (pulls in langchain, instructor, datasets)
+ragas==0.4.4
