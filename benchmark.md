@@ -2193,3 +2193,102 @@ Same code as Q1–Q20; outputs in `data/benchmark_run6/`. Graded against "Expect
 | Q35 | ✅ | Closed Dec 1, 2021; $4,994.334M / $5,002.3M, about $5B |
 
 **Causes:** context budget cuts long row lists (Q30, Q31); text-to-Cypher fallback emitted bad Cypher (Q28); the answer misses details held in passages (Q25, Q27, Q33); the answer contradicts its own rows (Q32). Q30, Q31 match proposed fix 3; Q28 is a new failure.
+
+## Eval Run 1: RAGAS scores with a Sonnet judge, Q1–Q35 (2026-12-16 / 17)
+
+**Setup:** the Run 6 answers (same code and cache; collected again with
+`python -m sec10k.analysis.ragas_eval collect`, 3,410 new Groq tokens) scored by
+`ragas_eval score` with RAGAS 0.4.4 and Claude Sonnet (`claude -p`, night window) as the judge.
+References: `eval/references.json` (32 with a reference; Q1–Q3 have none, so faithfulness only).
+Per-question records in `data/eval_run1/`, scores with the judge's per-statement verdicts and
+reasons in `data/eval_run1/scores/`. Judge cost ~824K Sonnet tokens (~25K per question).
+
+- **Faithfulness:** share of the answer's statements the sources support.
+- **Context recall:** share of the reference's statements found in the sources (retrieval).
+- **Answer correctness:** F1 of answer vs reference statements, factuality only (no embedding
+  similarity).
+
+**Means: faithfulness 0.865 (n = 35, median 0.92), context recall 0.669 (n = 32), answer
+correctness 0.564 (n = 32).**
+
+**Calibration against the Run 6 hand grades (18 ✅ / 14 ⚠️ / 3 ❌):**
+
+| Hand grade | n | Faithfulness | Context recall | Answer correctness |
+|---|---|---|---|---|
+| ✅ | 18 | 0.92 | 0.74 | 0.74 |
+| ⚠️ | 14 | 0.80 | 0.65 | 0.39 |
+| ❌ | 3 | 0.85 | 0.38 | 0.35 |
+
+Spearman ρ with the hand grade: answer correctness **+0.71** (p < 0.001), faithfulness +0.39
+(p = 0.02), context recall +0.26 (p = 0.15, not significant). Answer correctness tracks the hand
+grades best; context recall measures retrieval, and several ⚠️ answers had complete rows that the
+answer then misread. Only disagreement: Q18 (✅ by hand, correctness 0.49); the judge's reasons hold
+(year ranges stretched, e.g. 2022 invasion language "for FY2020 through FY2022"; Belarus
+tax-benefit risk missing), so the hand grade was lenient.
+
+| # | Template | Hand (Run 6) | Faithfulness | Context recall | Answer correctness |
+|---|---|---|---|---|---|
+| Q1 | facts_of | ✅ | 1.00 | – | – |
+| Q2 | topic_companies | ⚠️ | 0.79 | – | – |
+| Q3 | topic_companies | ✅ | 1.00 | – | – |
+| Q4 | named_by | ✅ | 0.92 | 1.00 | 0.92 |
+| Q5 | named_by_both | ⚠️ | 0.59 | 0.60 | 0.79 |
+| Q6 | neighbor_topic | ⚠️ | 0.91 | 0.57 | 0.23 |
+| Q7 | top_shared_risks | ⚠️ | 1.00 | 1.00 | 0.36 |
+| Q8 | named_by | ✅ | 0.69 | 0.70 | 0.84 |
+| Q9 | facts_of | ✅ | 1.00 | 1.00 | 0.66 |
+| Q10 | topic_trend | ⚠️ | 0.78 | 0.75 | 0.20 |
+| Q11 | facts_of | ✅ | 0.70 | 1.00 | 0.82 |
+| Q12 | text | ❌ | 0.88 | 0.12 | 0.29 |
+| Q13 | named_by | ✅ | 1.00 | 1.00 | 0.64 |
+| Q14 | top_named | ⚠️ | 0.80 | 0.67 | 0.27 |
+| Q15 | facts_of | ⚠️ | 0.89 | 1.00 | 0.58 |
+| Q16 | then_later | ⚠️ | 0.21 | 0.58 | 0.46 |
+| Q17 | topic_trend | ❌ | 0.68 | 1.00 | 0.58 |
+| Q18 | facts_of | ✅ | 0.53 | 0.50 | 0.49 |
+| Q19 | topic_companies | ✅ | 0.91 | 0.29 | 0.52 |
+| Q20 | named_by | ⚠️ | 0.67 | 0.33 | 0.25 |
+| Q21 | named_by | ✅ | 1.00 | 0.33 | 0.78 |
+| Q22 | text | ✅ | 0.86 | 1.00 | 0.73 |
+| Q23 | text | ✅ | 1.00 | 0.25 | 0.88 |
+| Q24 | text | ✅ | 1.00 | 0.83 | 0.62 |
+| Q25 | text | ⚠️ | 1.00 | 1.00 | 0.46 |
+| Q26 | facts_of | ✅ | 1.00 | 1.00 | 0.84 |
+| Q27 | facts_of | ⚠️ | 0.93 | 0.50 | 0.09 |
+| Q28 | facts_of | ❌ | 1.00 | 0.00 | 0.19 |
+| Q29 | named_by | ✅ | 1.00 | 0.50 | 0.83 |
+| Q30 | named_by | ⚠️ | 0.81 | 0.29 | 0.36 |
+| Q31 | named_by | ✅ | 0.93 | 0.50 | 0.92 |
+| Q32 | facts_of | ⚠️ | 0.87 | 0.67 | 0.76 |
+| Q33 | facts_of | ⚠️ | 0.93 | 0.43 | 0.28 |
+| Q34 | text | ✅ | 1.00 | 1.00 | 0.76 |
+| Q35 | text | ✅ | 1.00 | 1.00 | 0.67 |
+
+**Judge artifacts to keep in mind:**
+- Faithfulness counts statements *about the answer* ("The answer lists companies that…", "rows
+  labeled named_by_both") as unsupported, which lowers Q5, Q19, Q30 a little.
+- Answer correctness counts true extra details missing from the reference as false positives
+  (e.g. "named in their 10-K filings").
+- One sample per question: `claude -p` has no temperature setting and the cache keeps the first
+  verdict.
+
+### What the scores point to (proposed fixes, not implemented)
+
+Low scores grouped by cause, from the judge's per-statement reasons. "Open fix #" refers to the
+proposed retrieval fixes listed with step 6.8 in `PLAN.md`.
+
+| Priority | Cause | Questions (score) | Fix |
+|---|---|---|---|
+| 1 | **Answer misreads or cuts short complete rows**: context recall high, correctness low | Q7 (AC 0.36, CR 1.00), Q10 (0.20, 0.75), Q14 (0.27), Q6 (0.23), Q20 (0.25), Q17 (0.58, CR 1.00), Q18 (0.49) | **Open fix #1**: plain-text rows (year lines for `topic_trend`), prompt rule to list every row a list/ranking question asks for, and keep year ranges exactly as in the rows |
+| 2 | **Long row lists cut by the context budget**, and names invented from tickers | Q5 (CR 0.60, F 0.59), Q8 (CR 0.70, F 0.69), Q30 (CR 0.29), Q31 (CR 0.50), Q16 (F 0.21) | **Open fix #3**: shorter rows so all fit; company names in `then_later` rows |
+| 3 | **Passages limited to the wrong section** | Q33 (CR 0.43, AC 0.28): the router set `sections: [item_1A]` for "How does Bill.com describe its competition?", so all 5 passages are risk factors and the Item 1 "legacy manual processes" text is never searched | **Open fix #4**: honour `sections` only when the question names an item |
+| – | **Passages repeat one risk factor across years** | Q27 (CR 0.50, AC 0.09): no section filter (router `sections: null`), but the search phrase "security incident 2020 risk" matched near-identical Item 1A text from 5 years; the ransomware details, SEC / state AG settlements are not retrieved | Not ranked: passage diversity (e.g. one passage per filing year or section) is a vector-search change; re-check after fix 1 |
+| 4 | **Two-part question** | Q12 (CR 0.13, AC 0.29) | **Open fix #2**: several readings per question, rows merged |
+| 5 | **Text-to-Cypher fallback emits bad Cypher** | Q28 (CR 0.00, AC 0.19): syntax error, 0 rows | **New:** on a Cypher error, retry once with the error message (extends open fix #6) |
+| 6 | **Answer drops details that are in the passages** | Q25 (CR 1.00, AC 0.46: the +$17.5B / 20% figures were in P1) | Prompt rule to keep the figures that answer the question (part of fix #1's prompt change) |
+| – | Not worth a fix now | Q21 (per-year exclusions), Q23 (Jan 2023 partnership phase not retrieved), Q19 (41 vs 42), Q5 product-expansion extras (open fix #5) | Re-check after fixes 1–4 |
+
+Suggested order: 1 → 3 → 4 → 2 → 5. Fix 1 touches the most questions (7) and only the answer
+step; 3 and 4 are small; 2 changes the router's output shape, so it goes after them. Re-score only
+the affected questions afterwards (`ragas_eval collect --force` + `score --force` on them), and
+write held-out questions (open fix #7) before tuning further.

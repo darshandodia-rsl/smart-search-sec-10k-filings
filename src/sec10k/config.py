@@ -29,6 +29,10 @@ JOBS_DB = STATE_DIR / "extraction_jobs.sqlite"       # extraction job store: sta
 SONNET_ALLOWANCE = STATE_DIR / "sonnet_allowance.json"  # the user's current daytime Sonnet allowance
 LOGS_DIR = DATA / "logs"                             # logs of long-running jobs
 EXTRACTION_LOG = LOGS_DIR / "extraction.log"         # the extraction runner's full log
+# RAGAS evaluation (Phase 7c): the hand-reviewed reference answers (in git) and where one
+# evaluation run's collected answers and scores are written.
+EVAL_REFERENCES = ROOT / "eval" / "references.json"
+EVAL_DIR = DATA / "eval_run1"
 EXTRACTION_EVENTS = LOGS_DIR / "extraction_events.jsonl"  # notable run events, one JSON object per line
 API_REQUEST_LOG = LOGS_DIR / "api_requests.jsonl"   # one JSON object per /query request (API, Phase 7)
 UI_DIST = ROOT / "ui" / "dist"                       # built web UI (`cd ui && npm run build`), served by the API

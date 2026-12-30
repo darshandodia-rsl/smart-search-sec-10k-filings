@@ -307,6 +307,19 @@ library; each question stands alone (the API has no conversation memory).
   questions on Groq, not for every request. Expected answers so far are counted from the graph
   itself, so they measure "returns what the graph holds", not "what the filings say"
 
+**Status (2026-12-17): RAGAS part done (Eval Run 1).** Decided (user): 3 metrics (faithfulness,
+context recall, answer correctness); context precision and answer relevancy skipped (graph rows
+have no meaningful rank; relevancy penalizes correct "filings don't say" answers). Answers
+collected in-process via `answer.answer()` (the judge needs full source text; `/query` runs the
+same function). Judge: Claude Sonnet via `claude -p` (workaround, night window), after smoke and
+planted-error tests on Groq, Hydrogen and Sonnet. Code: `src/sec10k/analysis/ragas_eval.py`
+(`collect`, `score`); references `eval/references.json`.
+- ✅ Results on Q1–Q35: faithfulness 0.865, context recall 0.669, answer correctness 0.564;
+  answer correctness tracks the hand grades (Spearman ρ +0.71). Details and the score-based fix
+  ranking: `benchmark.md`, "Eval Run 1"
+- Not done: retrieval metrics (need relevance labels), citation metrics, GraphRAG-specific and
+  operational metrics above
+
 ## Phase 8: Full-corpus run ✅ Completed 2026-12-09
 **Goal:** process all 950 filings (from `manifest.csv`) in waves until done.
 - Run waves as quota allows, monitor progress, spot-check quality
