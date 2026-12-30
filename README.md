@@ -132,4 +132,16 @@ cd ui && npm install && npm run build && cd ..   # once, and after every UI chan
 cd ui && npm run dev
 ```
 
+### Demo
+Start or stop everything a demo needs with one command each. Neither makes an LLM call; questions
+are answered with the backend set by `LLM_BACKEND` in `.env` (Groq by default).
+
+```bash
+.venv/bin/python -m sec10k.demo.start   # Docker (OrbStack) + Neo4j + API/UI, waits until /health is ok
+.venv/bin/python -m sec10k.demo.stop    # stops the API server and the Neo4j container (graph is kept)
+```
+
+`start` skips whatever is already running and leaves the server running in the background
+(log: `data/logs/api_server.log`); then open http://127.0.0.1:8000/. `stop` leaves Docker itself running.
+
 What every folder and module holds: [`docs/LAYOUT.md`](docs/LAYOUT.md).
